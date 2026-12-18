@@ -1,5 +1,7 @@
+import base64
 import datetime
 import math
+from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
@@ -401,3 +403,165 @@ def test_typed_unsupported_object_has_informative_error():
 def test_typed_malformed_representations_raise_value_error(encoded):
     with pytest.raises(ValueError):
         _decode_typed(encoded)
+
+
+def test_structured_numpy_dtype_is_rejected_during_encoding():
+    structured = np.array([(1, 2.5)], dtype=[("left", "i4"), ("right", "f4")])
+
+    with pytest.raises(TypeError, match="structured"):
+        _encode_typed(structured)
+
+
+def test_masked_numpy_array_is_rejected_during_encoding():
+    masked = np.ma.array([1, 2, 3], mask=[False, True, False])
+
+    with pytest.raises(TypeError, match="masked"):
+        _encode_typed(masked)
+
+
+def test_numpy_array_payload_length_and_shape_are_validated():
+    base = _encode_typed(np.array([1, 2, 3], dtype=np.int16))
+
+    wrong_length = dict(base)
+    wrong_length["data"] = base64.b64encode(b"\x01\x02").decode("ascii")
+    with pytest.raises(ValueError, match="payload"):
+        _decode_typed(wrong_length)
+
+    negative_shape = dict(base)
+    negative_shape["shape"] = [-1]
+    with pytest.raises(ValueError, match="negative"):
+        _decode_typed(negative_shape)
+
+    invalid_shape = dict(base)
+    invalid_shape["shape"] = [1.5]
+    with pytest.raises(ValueError, match="dimension"):
+        _decode_typed(invalid_shape)
+
+
+def test_numpy_scalar_payload_length_is_validated():
+    base = _encode_typed(np.int32(42))
+    wrong_length = dict(base)
+    wrong_length["data"] = base64.b64encode(b"\x01\x02").decode("ascii")
+
+    with pytest.raises(ValueError, match="payload"):
+        _decode_typed(wrong_length)
+
+
+def test_invalid_numpy_dtype_representation_is_rejected():
+    encoded = {
+        "__sipy_type__": "numpy_array",
+        "dtype": "not-a-dtype",
+        "shape": [1],
+        "data": base64.b64encode(b"\x00").decode("ascii"),
+    }
+
+    with pytest.raises(ValueError, match="dtype"):
+        _decode_typed(encoded)
+
+
+def test_named_timezone_datetime_and_timestamp_round_trip():
+    singapore = ZoneInfo("Asia/Singapore")
+    python_value = datetime.datetime(2026, 1, 2, 3, 4, 5, tzinfo=singapore)
+    pandas_value = pd.Timestamp("2026-01-02 03:04:05", tz=singapore)
+
+    python_decoded = _decode_typed(_encode_typed(python_value))
+    pandas_decoded = _decode_typed(_encode_typed(pandas_value))
+
+    assert python_decoded == python_value
+    assert str(python_decoded.tzinfo) == "Asia/Singapore"
+    assert pandas_decoded == pandas_value
+    assert str(pandas_decoded.tz) == "Asia/Singapore"
+
+
+def test_naive_datetime_remains_naive():
+    value = datetime.datetime(2026, 1, 2, 3, 4, 5)
+
+    decoded = _decode_typed(_encode_typed(value))
+
+    assert decoded == value
+    assert decoded.tzinfo is None
+
+
+def test_timezone_aware_datetime_index_round_trip():
+    singapore = ZoneInfo("Asia/Singapore")
+    index = pd.DatetimeIndex(["2026-01-01", "2026-01-03", None], name="observed_at").tz_localize(singapore)
+
+    decoded = _decode_typed(_encode_typed(index))
+
+    pd.testing.assert_index_equal(decoded, index)
+    assert str(decoded.tz) == "Asia/Singapore"
+
+
+def test_invalid_timezone_representation_is_rejected():
+    encoded = {
+        "__sipy_type__": "datetime",
+        "value": "2026-01-02T03:04:05",
+        "timezone": {"kind": "zone", "key": "Invalid/Timezone"},
+        "fold": 0,
+    }
+
+    with pytest.raises(ValueError, match="timezone"):
+        _decode_typed(encoded)
+
+
+def test_dictionary_supported_key_types_round_trip():
+    value = {
+        "string": 1,
+        7: 2,
+        2.5: 3,
+        True: 4,
+        ("group", 1): 5,
+    }
+
+    decoded = _decode_typed(_encode_typed(value))
+
+    assert decoded == value
+
+
+def test_dictionary_datetime_keys_are_rejected_during_encoding():
+    unsupported = (
+        {datetime.datetime(2026, 1, 1): "value"},
+        {pd.Timestamp("2026-01-01"): "value"},
+        {("group", datetime.datetime(2026, 1, 1)): "value"},
+    )
+
+    for value in unsupported:
+        with pytest.raises(TypeError, match="dictionary key"):
+            _encode_typed(value)
+
+
+def test_dictionary_invalid_key_representation_is_rejected():
+    encoded = {
+        "__sipy_type__": "dict",
+        "items": [{"key": {"__sipy_type__": "list", "items": []}, "value": {"__sipy_type__": "int", "value": "1"}}],
+    }
+
+    with pytest.raises(ValueError, match="dictionary key"):
+        _decode_typed(encoded)
+
+
+def test_dataframe_nullable_boolean_categorical_and_integer_columns():
+    frame = pd.DataFrame(
+        {
+            "nullable_int": pd.Series([1, pd.NA], dtype="Int64"),
+            "nullable_bool": pd.Series([True, pd.NA], dtype="boolean"),
+            "category": pd.Series(pd.Categorical(["low", "high"], categories=["low", "high"], ordered=True)),
+        },
+        index=pd.Index([10, 20], name="row"),
+    )
+    frame.columns.name = "field"
+
+    decoded = _decode_typed(_encode_typed(frame))
+
+    pd.testing.assert_frame_equal(decoded, frame)
+
+
+def test_multiindex_with_missing_values_round_trip():
+    index = pd.MultiIndex.from_arrays(
+        [["A", "A", None], [1, None, 3]],
+        names=["group", "period"],
+    )
+
+    decoded = _decode_typed(_encode_typed(index))
+
+    pd.testing.assert_index_equal(decoded, index)

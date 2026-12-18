@@ -20,11 +20,13 @@ You should have received a copy of the GNU General Public License
 along with this program. If not, see <http://www.gnu.org/licenses/>.
 '''
 import base64
+import binascii
 import configparser
 import datetime
 import json
 import math
 import os
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import numpy as np
 import pandas as pd
@@ -34,10 +36,24 @@ version = "SiPy-Workspace-1.0"
 _TYPED_MARKER = "__sipy_type__"
 
 
+def _validate_numpy_dtype(dtype, kind):
+    try:
+        dtype = np.dtype(dtype)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Malformed %s NumPy dtype representation" % kind) from exc
+    if dtype.fields is not None or dtype.subdtype is not None:
+        raise ValueError("Malformed %s NumPy dtype: structured and subarray dtypes are not supported" % kind)
+    if dtype.hasobject or dtype.kind == "V":
+        raise ValueError("Malformed %s NumPy dtype: object and void dtypes are not supported" % kind)
+    return dtype
+
+
 def _encode_numpy_scalar(value):
     dtype = np.dtype(value.dtype)
-    if dtype.hasobject:
-        raise TypeError("Unsupported NumPy scalar with object dtype")
+    if dtype.fields is not None or dtype.subdtype is not None:
+        raise TypeError("Unsupported structured or subarray NumPy scalar dtype")
+    if dtype.hasobject or dtype.kind == "V":
+        raise TypeError("Unsupported NumPy scalar dtype: %s" % dtype)
     raw = np.asarray(value, dtype=dtype).tobytes(order="C")
     return {
         _TYPED_MARKER: "numpy_scalar",
@@ -48,12 +64,21 @@ def _encode_numpy_scalar(value):
 
 def _decode_numpy_scalar(encoded):
     try:
-        dtype = np.dtype(encoded["dtype"])
-        raw = base64.b64decode(encoded["data"], validate=True)
-    except (KeyError, TypeError, ValueError) as exc:
+        dtype_text = encoded["dtype"]
+        data_text = encoded["data"]
+    except KeyError as exc:
         raise ValueError("Malformed NumPy scalar representation") from exc
-    if dtype.hasobject:
-        raise ValueError("Malformed NumPy scalar representation: object dtype is not supported")
+    if not isinstance(dtype_text, str) or not isinstance(data_text, str):
+        raise ValueError("Malformed NumPy scalar representation")
+    dtype = _validate_numpy_dtype(dtype_text, "scalar")
+    try:
+        raw = base64.b64decode(data_text, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise ValueError("Malformed NumPy scalar base64 payload") from exc
+    if len(raw) != dtype.itemsize:
+        raise ValueError(
+            "Malformed NumPy scalar payload: expected %d bytes, received %d" % (dtype.itemsize, len(raw))
+        )
     try:
         return np.frombuffer(raw, dtype=dtype, count=1)[0]
     except (TypeError, ValueError) as exc:
@@ -61,8 +86,15 @@ def _decode_numpy_scalar(encoded):
 
 
 def _encode_numpy_array(value):
-    if value.dtype.hasobject:
-        raise TypeError("Unsupported NumPy array with object dtype")
+    if np.ma.isMaskedArray(value):
+        raise TypeError("Unsupported masked NumPy array")
+    if not isinstance(value, np.ndarray):
+        raise TypeError("Unsupported NumPy array type: %s" % type(value).__name__)
+    dtype = value.dtype
+    if dtype.fields is not None or dtype.subdtype is not None:
+        raise TypeError("Unsupported structured or subarray NumPy dtype")
+    if dtype.hasobject or dtype.kind == "V":
+        raise TypeError("Unsupported NumPy array dtype: %s" % dtype)
     array = np.ascontiguousarray(value)
     return {
         _TYPED_MARKER: "numpy_array",
@@ -74,13 +106,37 @@ def _encode_numpy_array(value):
 
 def _decode_numpy_array(encoded):
     try:
-        dtype = np.dtype(encoded["dtype"])
-        shape = tuple(encoded["shape"])
-        raw = base64.b64decode(encoded["data"], validate=True)
-    except (KeyError, TypeError, ValueError) as exc:
+        dtype_text = encoded["dtype"]
+        shape = encoded["shape"]
+        data_text = encoded["data"]
+    except KeyError as exc:
         raise ValueError("Malformed NumPy array representation") from exc
-    if dtype.hasobject:
-        raise ValueError("Malformed NumPy array representation: object dtype is not supported")
+    if not isinstance(dtype_text, str) or not isinstance(data_text, str):
+        raise ValueError("Malformed NumPy array representation")
+    if not isinstance(shape, (list, tuple)):
+        raise ValueError("Malformed NumPy array shape representation")
+
+    validated_shape = []
+    for dimension in shape:
+        if isinstance(dimension, bool) or not isinstance(dimension, int):
+            raise ValueError("Malformed NumPy array dimension")
+        if dimension < 0:
+            raise ValueError("Malformed NumPy array shape: negative dimensions are not supported")
+        validated_shape.append(dimension)
+    shape = tuple(validated_shape)
+
+    dtype = _validate_numpy_dtype(dtype_text, "array")
+    try:
+        raw = base64.b64decode(data_text, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise ValueError("Malformed NumPy array base64 payload") from exc
+
+    element_count = math.prod(shape)
+    expected_length = element_count * dtype.itemsize
+    if len(raw) != expected_length:
+        raise ValueError(
+            "Malformed NumPy array payload: expected %d bytes, received %d" % (expected_length, len(raw))
+        )
     try:
         return np.frombuffer(raw, dtype=dtype).reshape(shape).copy()
     except (TypeError, ValueError) as exc:
@@ -103,6 +159,15 @@ def _encode_typed(value):
             "levels": [_encode_typed(level) for level in value.levels],
             "codes": [_encode_typed(codes[row]) for row in range(codes.shape[0])],
             "names": [_encode_typed(name) for name in value.names],
+        }
+
+    if isinstance(value, pd.DatetimeIndex):
+        return {
+            _TYPED_MARKER: "pandas_datetimeindex",
+            "dtype": str(value.dtype),
+            "timezone": _encode_timezone(value.tz),
+            "name": _encode_typed(value.name),
+            "values": [_encode_typed(item) for item in value.tolist()],
         }
 
     if isinstance(value, pd.Index):
@@ -156,10 +221,24 @@ def _encode_typed(value):
         }
 
     if isinstance(value, pd.Timestamp):
-        return {_TYPED_MARKER: "pandas_timestamp", "value": value.isoformat()}
+        tz = value.tzinfo
+        wall_value = value.tz_localize(None) if tz is not None else value
+        return {
+            _TYPED_MARKER: "pandas_timestamp",
+            "value": wall_value.isoformat(),
+            "timezone": _encode_timezone(tz),
+            "fold": int(getattr(value, "fold", 0)),
+        }
 
     if isinstance(value, datetime.datetime):
-        return {_TYPED_MARKER: "datetime", "value": value.isoformat()}
+        tz = value.tzinfo
+        wall_value = value.replace(tzinfo=None)
+        return {
+            _TYPED_MARKER: "datetime",
+            "value": wall_value.isoformat(),
+            "timezone": _encode_timezone(tz),
+            "fold": int(getattr(value, "fold", 0)),
+        }
 
     if isinstance(value, datetime.date):
         return {_TYPED_MARKER: "date", "value": value.isoformat()}
@@ -203,13 +282,11 @@ def _encode_typed(value):
         return {_TYPED_MARKER: "tuple", "items": [_encode_typed(item) for item in value]}
 
     if isinstance(value, dict):
-        return {
-            _TYPED_MARKER: "dict",
-            "items": [
-                {"key": _encode_typed(key), "value": _encode_typed(item)}
-                for key, item in value.items()
-            ],
-        }
+        encoded_items = []
+        for key, item in value.items():
+            _validate_dictionary_key(key)
+            encoded_items.append({"key": _encode_typed(key), "value": _encode_typed(item)})
+        return {_TYPED_MARKER: "dict", "items": encoded_items}
 
     raise TypeError("Unsupported workspace value type: %s" % type(value).__name__)
 
@@ -281,13 +358,7 @@ def _decode_typed(encoded):
         for item in items:
             if not isinstance(item, dict) or "key" not in item or "value" not in item:
                 raise ValueError("Malformed dictionary item typed representation")
-            key = _decode_typed(item["key"])
-            if not isinstance(key, (type(None), bool, int, float, str, tuple, np.integer, np.floating, np.bool_)):
-                raise ValueError("Unsupported dictionary key type in typed representation")
-            try:
-                hash(key)
-            except TypeError as exc:
-                raise ValueError("Dictionary key in typed representation is not hashable") from exc
+            key = _decode_dictionary_key(item["key"])
             decoded[key] = _decode_typed(item["value"])
         return decoded
 
@@ -299,9 +370,19 @@ def _decode_typed(encoded):
 
     if type_name == "datetime":
         try:
-            return datetime.datetime.fromisoformat(encoded["value"])
+            wall_value = datetime.datetime.fromisoformat(encoded["value"])
+            fold = encoded.get("fold", 0)
+            if isinstance(fold, bool) or not isinstance(fold, int) or fold not in (0, 1):
+                raise ValueError("Malformed datetime fold value")
         except (KeyError, TypeError, ValueError) as exc:
             raise ValueError("Malformed datetime typed representation") from exc
+        try:
+            tz = _decode_timezone(encoded.get("timezone", {"kind": "none"}))
+        except ValueError as exc:
+            raise ValueError("Invalid timezone typed representation") from exc
+        if tz is not None:
+            wall_value = wall_value.replace(tzinfo=tz, fold=fold)
+        return wall_value
 
     if type_name == "date":
         try:
@@ -321,9 +402,45 @@ def _decode_typed(encoded):
 
     if type_name == "pandas_timestamp":
         try:
-            return pd.Timestamp(encoded["value"])
+            wall_value = pd.Timestamp(encoded["value"])
+            tz = _decode_timezone(encoded.get("timezone", {"kind": "none"}))
+            fold = encoded.get("fold", 0)
+            if isinstance(fold, bool) or not isinstance(fold, int) or fold not in (0, 1):
+                raise ValueError("Malformed Pandas Timestamp fold value")
         except (KeyError, TypeError, ValueError) as exc:
             raise ValueError("Malformed Pandas Timestamp typed representation") from exc
+        if tz is None:
+            return wall_value
+        try:
+            wall_datetime = wall_value.to_pydatetime(warn=False).replace(tzinfo=None, fold=fold)
+            return pd.Timestamp(wall_datetime, tz=tz)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("Malformed Pandas Timestamp timezone") from exc
+
+    if type_name == "pandas_datetimeindex":
+        try:
+            dtype = encoded["dtype"]
+            name = _decode_typed(encoded["name"])
+            tz = _decode_timezone(encoded.get("timezone", {"kind": "none"}))
+            values = [_decode_typed(item) for item in encoded["values"]]
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError("Malformed Pandas DatetimeIndex typed representation") from exc
+        if not isinstance(dtype, str) or not dtype.startswith("datetime64["):
+            raise ValueError("Invalid DatetimeIndex dtype representation")
+        try:
+            if tz is None:
+                return pd.DatetimeIndex(values, name=name)
+            timezone_values = []
+            for item in values:
+                if item is pd.NaT:
+                    timezone_values.append(pd.NaT)
+                elif isinstance(item, pd.Timestamp):
+                    timezone_values.append(item.tz_convert(tz) if item.tzinfo is not None else item.tz_localize(tz))
+                else:
+                    timezone_values.append(pd.Timestamp(item, tz=tz))
+            return pd.DatetimeIndex(timezone_values, name=name)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("Malformed Pandas DatetimeIndex values") from exc
 
     if type_name == "pandas_index":
         try:
@@ -550,3 +667,70 @@ def load_workspace_ini(filepath):
         "timestamp": dict(config["timestamp"]),
         "data": data
     }
+
+def _encode_timezone(tz):
+    if tz is None:
+        return {"kind": "none"}
+    timezone_key = getattr(tz, "key", None)
+    if timezone_key:
+        return {"kind": "zone", "key": str(timezone_key)}
+    offset = tz.utcoffset(None)
+    if offset is None:
+        raise TypeError("Unsupported timezone representation")
+    return {"kind": "fixed", "offset_seconds": int(offset.total_seconds())}
+
+
+def _decode_timezone(encoded):
+    if not isinstance(encoded, dict):
+        raise ValueError("Malformed timezone representation")
+    kind = encoded.get("kind")
+    if kind == "none":
+        return None
+    if kind == "zone":
+        key = encoded.get("key")
+        if not isinstance(key, str) or not key:
+            raise ValueError("Malformed timezone zone key")
+        try:
+            return ZoneInfo(key)
+        except (ZoneInfoNotFoundError, ValueError, TypeError) as exc:
+            raise ValueError("Invalid timezone zone key: %s" % key) from exc
+    if kind == "fixed":
+        offset_seconds = encoded.get("offset_seconds")
+        if isinstance(offset_seconds, bool) or not isinstance(offset_seconds, int):
+            raise ValueError("Malformed fixed timezone offset")
+        try:
+            return datetime.timezone(datetime.timedelta(seconds=offset_seconds))
+        except (OverflowError, ValueError) as exc:
+            raise ValueError("Invalid fixed timezone offset") from exc
+    raise ValueError("Unsupported timezone representation kind: %s" % kind)
+
+def _validate_dictionary_key(key):
+    if key is None or isinstance(key, (bool, int, float, str)):
+        return
+    if isinstance(key, tuple):
+        for element in key:
+            _validate_dictionary_key(element)
+        return
+    if isinstance(key, (datetime.datetime, datetime.date, datetime.timedelta, pd.Timestamp)):
+        raise TypeError("Unsupported dictionary key type: %s" % type(key).__name__)
+    raise TypeError("Unsupported dictionary key type: %s" % type(key).__name__)
+
+
+def _decode_dictionary_key(encoded):
+    key = _decode_typed(encoded)
+    if isinstance(key, tuple):
+        for element in key:
+            if not isinstance(element, (type(None), bool, int, float, str, tuple)):
+                raise ValueError("Unsupported dictionary tuple key element type")
+        try:
+            hash(key)
+        except TypeError as exc:
+            raise ValueError("Dictionary tuple key is not hashable") from exc
+        return key
+    if not isinstance(key, (type(None), bool, int, float, str)):
+        raise ValueError("Unsupported dictionary key type in typed representation")
+    try:
+        hash(key)
+    except TypeError as exc:
+        raise ValueError("Dictionary key is not hashable") from exc
+    return key
