@@ -26,6 +26,7 @@ import datetime
 import json
 import math
 import os
+import re
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import numpy as np
@@ -162,9 +163,14 @@ def _encode_typed(value):
         }
 
     if isinstance(value, pd.DatetimeIndex):
+        dtype_text = str(value.dtype)
+        resolution_match = re.match(r"^datetime64\[(s|ms|us|ns)(?:,.+)?\]$", dtype_text)
+        if not resolution_match:
+            raise TypeError("Unsupported DatetimeIndex dtype resolution: %s" % dtype_text)
         return {
             _TYPED_MARKER: "pandas_datetimeindex",
-            "dtype": str(value.dtype),
+            "dtype": dtype_text,
+            "resolution": resolution_match.group(1),
             "timezone": _encode_timezone(value.tz),
             "name": _encode_typed(value.name),
             "values": [_encode_typed(item) for item in value.tolist()],
@@ -381,7 +387,7 @@ def _decode_typed(encoded):
         except ValueError as exc:
             raise ValueError("Invalid timezone typed representation") from exc
         if tz is not None:
-            wall_value = wall_value.replace(tzinfo=tz, fold=fold)
+            wall_value = _localize_datetime(wall_value, tz, fold)
         return wall_value
 
     if type_name == "date":
@@ -413,23 +419,31 @@ def _decode_typed(encoded):
             return wall_value
         try:
             wall_datetime = wall_value.to_pydatetime(warn=False).replace(tzinfo=None, fold=fold)
-            return pd.Timestamp(wall_datetime, tz=tz)
+            localized = _localize_datetime(wall_datetime, tz, fold)
+            return pd.Timestamp(localized)
         except (TypeError, ValueError, OverflowError) as exc:
             raise ValueError("Malformed Pandas Timestamp timezone") from exc
 
     if type_name == "pandas_datetimeindex":
         try:
             dtype = encoded["dtype"]
+            resolution = encoded.get("resolution")
             name = _decode_typed(encoded["name"])
             tz = _decode_timezone(encoded.get("timezone", {"kind": "none"}))
             values = [_decode_typed(item) for item in encoded["values"]]
         except (KeyError, TypeError, ValueError) as exc:
             raise ValueError("Malformed Pandas DatetimeIndex typed representation") from exc
-        if not isinstance(dtype, str) or not dtype.startswith("datetime64["):
+        if not isinstance(dtype, str):
             raise ValueError("Invalid DatetimeIndex dtype representation")
+        dtype_match = re.match(r"^datetime64\[(s|ms|us|ns)(?:,.+)?\]$", dtype)
+        if not dtype_match:
+            raise ValueError("Invalid or unsupported DatetimeIndex dtype resolution: %s" % dtype)
+        if resolution is not None and resolution != dtype_match.group(1):
+            raise ValueError("DatetimeIndex resolution does not match dtype representation")
         try:
             if tz is None:
-                return pd.DatetimeIndex(values, name=name)
+                reconstructed_values = [pd.NaT if item is pd.NaT else pd.Timestamp(item) for item in values]
+                return pd.DatetimeIndex(reconstructed_values, dtype=dtype, name=name)
             timezone_values = []
             for item in values:
                 if item is pd.NaT:
@@ -438,7 +452,9 @@ def _decode_typed(encoded):
                     timezone_values.append(item.tz_convert(tz) if item.tzinfo is not None else item.tz_localize(tz))
                 else:
                     timezone_values.append(pd.Timestamp(item, tz=tz))
-            return pd.DatetimeIndex(timezone_values, name=name)
+            canonical_dtype = pd.DatetimeTZDtype(unit=dtype_match.group(1), tz=tz)
+            reconstructed = pd.DatetimeIndex(timezone_values, name=name)
+            return reconstructed.as_unit(dtype_match.group(1))
         except (TypeError, ValueError, OverflowError) as exc:
             raise ValueError("Malformed Pandas DatetimeIndex values") from exc
 
@@ -671,13 +687,32 @@ def load_workspace_ini(filepath):
 def _encode_timezone(tz):
     if tz is None:
         return {"kind": "none"}
+
     timezone_key = getattr(tz, "key", None)
     if timezone_key:
-        return {"kind": "zone", "key": str(timezone_key)}
-    offset = tz.utcoffset(None)
+        return {"kind": "zoneinfo", "key": str(timezone_key)}
+
+    timezone_zone = getattr(tz, "zone", None)
+    if timezone_zone:
+        return {"kind": "pytz", "key": str(timezone_zone)}
+
+    try:
+        offset = tz.utcoffset(None)
+    except (TypeError, ValueError, AttributeError) as exc:
+        raise TypeError("Unsupported timezone representation") from exc
     if offset is None:
         raise TypeError("Unsupported timezone representation")
-    return {"kind": "fixed", "offset_seconds": int(offset.total_seconds())}
+
+    name = None
+    try:
+        name = tz.tzname(None)
+    except (TypeError, AttributeError, ValueError):
+        pass
+    return {
+        "kind": "fixed",
+        "offset_seconds": int(offset.total_seconds()),
+        "name": str(name) if name else None,
+    }
 
 
 def _decode_timezone(encoded):
@@ -686,7 +721,8 @@ def _decode_timezone(encoded):
     kind = encoded.get("kind")
     if kind == "none":
         return None
-    if kind == "zone":
+
+    if kind in ("zone", "zoneinfo"):
         key = encoded.get("key")
         if not isinstance(key, str) or not key:
             raise ValueError("Malformed timezone zone key")
@@ -694,15 +730,51 @@ def _decode_timezone(encoded):
             return ZoneInfo(key)
         except (ZoneInfoNotFoundError, ValueError, TypeError) as exc:
             raise ValueError("Invalid timezone zone key: %s" % key) from exc
+
+    if kind == "pytz":
+        key = encoded.get("key")
+        if not isinstance(key, str) or not key:
+            raise ValueError("Malformed pytz timezone key")
+        try:
+            import pytz
+            return pytz.timezone(key)
+        except ImportError as exc:
+            raise ValueError("pytz timezone is unavailable: %s" % key) from exc
+        except Exception as exc:
+            raise ValueError("Invalid pytz timezone key: %s" % key) from exc
+
     if kind == "fixed":
         offset_seconds = encoded.get("offset_seconds")
+        name = encoded.get("name")
         if isinstance(offset_seconds, bool) or not isinstance(offset_seconds, int):
             raise ValueError("Malformed fixed timezone offset")
+        if name is not None and not isinstance(name, str):
+            raise ValueError("Malformed fixed timezone name")
         try:
-            return datetime.timezone(datetime.timedelta(seconds=offset_seconds))
+            timezone = datetime.timezone(datetime.timedelta(seconds=offset_seconds))
+            if name:
+                timezone = datetime.timezone(timezone.utcoffset(None), name=name)
+            return timezone
         except (OverflowError, ValueError) as exc:
             raise ValueError("Invalid fixed timezone offset") from exc
     raise ValueError("Unsupported timezone representation kind: %s" % kind)
+
+
+def _is_pytz_timezone(tz):
+    return hasattr(tz, "localize") and hasattr(tz, "zone")
+
+
+def _localize_datetime(wall_value, tz, fold=0):
+    if _is_pytz_timezone(tz):
+        try:
+            return tz.localize(wall_value.replace(tzinfo=None), is_dst=None)
+        except Exception:
+            try:
+                return tz.localize(wall_value.replace(tzinfo=None), is_dst=(fold == 1))
+            except Exception as exc:
+                raise ValueError("Unable to localize datetime with pytz timezone") from exc
+    return wall_value.replace(tzinfo=tz, fold=fold)
+
 
 def _validate_dictionary_key(key):
     if key is None or isinstance(key, (bool, int, float, str)):

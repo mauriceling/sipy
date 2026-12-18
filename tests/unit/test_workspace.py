@@ -459,6 +459,35 @@ def test_invalid_numpy_dtype_representation_is_rejected():
         _decode_typed(encoded)
 
 
+def test_fixed_offset_timezone_datetime_round_trip():
+    fixed = datetime.timezone(datetime.timedelta(hours=8), name="SGT")
+    value = datetime.datetime(2026, 1, 2, 3, 4, 5, tzinfo=fixed)
+
+    decoded = _decode_typed(_encode_typed(value))
+
+    assert decoded == value
+    assert decoded.utcoffset() == datetime.timedelta(hours=8)
+
+
+def test_pytz_timezone_round_trip_when_available():
+    try:
+        import pytz
+    except ImportError:
+        pytest.skip("pytz is not installed")
+
+    singapore = pytz.timezone("Asia/Singapore")
+    python_value = singapore.localize(datetime.datetime(2026, 1, 2, 3, 4, 5))
+    pandas_value = pd.Timestamp(python_value)
+
+    python_decoded = _decode_typed(_encode_typed(python_value))
+    pandas_decoded = _decode_typed(_encode_typed(pandas_value))
+
+    assert python_decoded == python_value
+    assert getattr(python_decoded.tzinfo, "zone", None) == "Asia/Singapore"
+    assert pandas_decoded == pandas_value
+    assert getattr(pandas_decoded.tz, "zone", None) == "Asia/Singapore"
+
+
 def test_named_timezone_datetime_and_timestamp_round_trip():
     singapore = ZoneInfo("Asia/Singapore")
     python_value = datetime.datetime(2026, 1, 2, 3, 4, 5, tzinfo=singapore)
@@ -482,14 +511,31 @@ def test_naive_datetime_remains_naive():
     assert decoded.tzinfo is None
 
 
+@pytest.mark.parametrize("resolution", ["ns", "us", "ms", "s"])
+def test_datetime_index_resolution_round_trip(resolution):
+    index = pd.DatetimeIndex(
+        np.array(["2026-01-01", "2026-01-03", "NaT"], dtype="datetime64[%s]" % resolution),
+        name="day",
+    )
+
+    decoded = _decode_typed(_encode_typed(index))
+
+    pd.testing.assert_index_equal(decoded, index, exact=True)
+    assert str(decoded.dtype) == str(index.dtype)
+
+
 def test_timezone_aware_datetime_index_round_trip():
     singapore = ZoneInfo("Asia/Singapore")
     index = pd.DatetimeIndex(["2026-01-01", "2026-01-03", None], name="observed_at").tz_localize(singapore)
 
     decoded = _decode_typed(_encode_typed(index))
 
-    pd.testing.assert_index_equal(decoded, index)
+    pd.testing.assert_index_equal(decoded, index, exact=False)
+    assert str(decoded.dtype) == str(index.dtype)
+    assert decoded.dtype.unit == index.dtype.unit
+    assert decoded.tz == index.tz
     assert str(decoded.tz) == "Asia/Singapore"
+    assert decoded.name == index.name
 
 
 def test_invalid_timezone_representation_is_rejected():
