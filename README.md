@@ -13,3 +13,41 @@ My first attempt was [TAPPS](https://github.com/mauriceling/tapps) but it did no
 Hence, this is my second and probably final attempt - Statistics in Python (SiPy): Python-Based Statistical Graphical User Interface for R/Python; built on the lessons learnt from [TAPPS](https://github.com/mauriceling/tapps). In SiPy, I attempt to build a click-and-use graphical user interface that is characteristic of "easy to use" tools; such as, Excel and Minitab; for the statistical tools already available within R, and Python / Pandas / SciPy. This was the conclusion of the very conversation with Runan a decade ago.
 
 Hopefully, I get it right this time.
+
+## Workspace persistence
+
+SiPy saves workspaces in JSON or INI version 2.0. Both formats preserve the
+same workspace state, including the command count, environment settings,
+history, results, timestamps, and supported data values. JSON stores the
+workspace as a structured document. INI stores the same typed data in named
+sections.
+
+Save a workspace with `environment save`. This uses the default name
+`workspace` and the default format `ini`, producing `workspace.SEnvI` in the
+current working directory. Supply a base name and format to choose another
+destination or JSON output:
+
+```text
+environment save name=analysis format=ini
+environment save name=analysis format=json
+```
+
+Load a workspace by giving its path. Loading defaults to INI. Select JSON with
+the `format` argument:
+
+```text
+environment load path=analysis.SEnvI
+environment load path=analysis.SEnvJ format=json
+```
+
+Use paths and names without spaces in these commands. The current command
+parser preserves quote characters in keyword values.
+
+To convert formats, load the source workspace and save it in the target
+format. Loading legacy version 1.0 JSON and INI workspaces is supported. Save
+them after loading to write version 2.0 files.
+
+Workspace values include common Python scalars, lists, tuples and dictionaries,
+NumPy scalars and arrays, Pandas Series, DataFrames and indexes, and supported
+date, time and timezone values. Arbitrary Python objects and specialised
+NumPy object, structured, masked or subarray values are not supported.

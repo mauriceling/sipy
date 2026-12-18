@@ -1459,20 +1459,40 @@ class SiPy_Shell(object):
             Example:
             environment load path=wspace.SEnvJ format=json
             """
-            filepath = os.path.abspath(kwargs["path"])
-            if "format" in kwargs: fmat = kwargs["format"]
-            else: fmat = "ini"
-            if fmat == "ini":
-                env = libsipy.workspace.load_workspace_ini(filepath)
-            elif fmat == "json":
-                env = libsipy.workspace.load_workspace_json(filepath)
-            self.count = env["count"]
-            self.environment = env["environment"]
-            self.history = env["history"]
-            self.data = env["data"]
-            self.result = env["result"]
-            self.timestamp = env["timestamp"]
-            retR = "Environment loaded from %s. Format = %s" % (filepath, fmat)
+            fmat = str(kwargs.get("format", "ini")).lower()
+            if fmat not in ("ini", "json"):
+                retR = "Unsupported workspace format '%s'. Supported formats are 'ini' and 'json'." % fmat
+            elif not kwargs.get("path"):
+                retR = "Workspace load requires a non-empty path."
+            else:
+                filepath = os.path.abspath(kwargs["path"])
+                try:
+                    if fmat == "ini":
+                        env = libsipy.workspace.load_workspace_ini(filepath)
+                    else:
+                        env = libsipy.workspace.load_workspace_json(filepath)
+
+                    required = ("count", "environment", "history", "data", "result", "timestamp")
+                    missing = [key for key in required if key not in env]
+                    if missing:
+                        raise ValueError("Workspace is missing required fields: %s" % ", ".join(missing))
+                    if isinstance(env["count"], bool) or not isinstance(env["count"], int):
+                        raise ValueError("Workspace count must be an integer")
+                    for key in required[1:]:
+                        if not isinstance(env[key], dict):
+                            raise ValueError("Workspace field '%s' must be a dictionary" % key)
+                except (OSError, ValueError, TypeError, KeyError) as exc:
+                    retR = "Unable to load workspace from %s: %s" % (filepath, exc)
+                else:
+                    (
+                        self.count,
+                        self.environment,
+                        self.history,
+                        self.data,
+                        self.result,
+                        self.timestamp,
+                    ) = (env[key] for key in required)
+                    retR = "Environment loaded from %s. Format = %s" % (filepath, fmat)
         elif operand[0].lower() == "save":
             """
             environment save name=<name to save to> format=<format to save as>
@@ -1488,18 +1508,18 @@ class SiPy_Shell(object):
             environment save name=wspace format=json
             """
             env = {"count": self.count, "environment": self.environment, "history": self.history, "data": self.data, "result": self.result, "timestamp": self.timestamp}
-            if "name" in kwargs: name = kwargs["name"]
-            else: name = "workspace"
-            if "format" in kwargs: fmat = kwargs["format"]
-            if fmat == "ini":
-                filename = name + ".SEnvI"
-                filename = os.path.abspath(filename)
-                result = libsipy.workspace.save_workspace_ini(filename, env)
-            elif fmat == "json":
-                filename = name + ".SEnvJ"
-                filename = os.path.abspath(filename)
-                result = libsipy.workspace.save_workspace_json(filename, env)
-            retR = "Environment saved as %s. Format = %s" % (filename, fmat)
+            name = kwargs.get("name", "workspace")
+            fmat = str(kwargs.get("format", "ini")).lower()
+            if fmat not in ("ini", "json"):
+                retR = "Unsupported workspace format '%s'. Supported formats are 'ini' and 'json'." % fmat
+            else:
+                extension = ".SEnvI" if fmat == "ini" else ".SEnvJ"
+                filename = os.path.abspath(name + extension)
+                if fmat == "ini":
+                    libsipy.workspace.save_workspace_ini(filename, env)
+                else:
+                    libsipy.workspace.save_workspace_json(filename, env)
+                retR = "Environment saved as %s. Format = %s" % (filename, fmat)
         elif operand[0].lower() == "execlog":
             """
             environment execlog name=<name to save to> format=<format to save as>
