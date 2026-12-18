@@ -1,0 +1,59 @@
+# SiPy Testing
+
+## Purpose
+
+The pytest suite provides deterministic, automated tests for SiPy Python code. It complements the existing `.sipy` functional scripts without replacing them.
+
+pytest is a development and testing dependency. It is not required to run SiPy as a desktop application and is not part of `pip_sipy_environment.txt` or `conda_sipy_environment.txt`.
+
+## Development Python
+
+Use Python 3.13 or a compatible development environment for test work. The bundled portable runtime is CPython 3.13.13.
+
+## Development dependencies
+
+Create a separate development environment. Do not install pytest into the bundled portable Python distribution.
+
+For example, in an activated virtual or Conda environment:
+
+```powershell
+python -m pip install -r requirements-dev.txt
+```
+
+The development environment must also contain SiPy's existing runtime dependencies.
+
+## Running tests
+
+Run the complete pytest suite:
+
+```powershell
+python -m pytest
+```
+
+Run unit tests only:
+
+```powershell
+python -m pytest tests/unit
+```
+
+Run one test file:
+
+```powershell
+python -m pytest tests/unit/test_descriptive_statistics.py
+```
+
+## Interpreting results
+
+- A green summary indicates that collected tests passed.
+- `FAILED` entries include the test name and assertion details.
+- `ERROR` entries indicate collection, fixture or import failures.
+- `SKIPPED` entries indicate tests intentionally omitted under a future optional runtime profile.
+- A warning summary does not represent a test failure by itself, unless a test or CI policy elevates warnings later.
+
+## Optional integrations
+
+R, Julia and Jupyter tests should remain in separate optional profiles in later phases. They must not be required for core Python unit-test execution. Future profiles should skip clearly when an integration runtime or network resource is unavailable rather than treating absence as a core test failure.
+
+## Test isolation
+
+Initial tests use deterministic in-memory inputs and do not access files, external runtimes or network resources. Future tests should use temporary directories for file operations and must not overwrite repository data or execution logs.
