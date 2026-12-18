@@ -184,3 +184,31 @@ def test_run_script_merge_missing_include_raises(tmp_path, shell):
 
     with pytest.raises(FileNotFoundError):
         shell.runScript(str(main), "script_merge")
+
+
+def test_script_merge_expands_same_directory_include(tmp_path, shell):
+    included = tmp_path / "included.sipy"
+    included.write_text("included-first\nincluded-second\n", encoding="utf-8")
+    parent = tmp_path / "parent.sipy"
+    parent.write_text("parent-before\n@include included.sipy\nparent-after\n", encoding="utf-8")
+    shell.cmdScript = Mock()
+    shell.interpret = Mock()
+
+    result = shell.runScript(str(parent), "script_merge")
+
+    assert result == [
+        f"# Start script file: {parent}",
+        "parent-before",
+        f"# Start script file: {included}",
+        "included-first",
+        "included-second",
+        f"# End script file: {included}",
+        "parent-after",
+        f"# End script file: {parent}",
+    ]
+    assert result.index(f"# Start script file: {included}") < result.index("included-first")
+    assert result.index("included-second") < result.index(f"# End script file: {included}")
+    assert result.index(f"# Start script file: {parent}") == 0
+    assert result[-1] == f"# End script file: {parent}"
+    shell.cmdScript.assert_not_called()
+    shell.interpret.assert_not_called()
