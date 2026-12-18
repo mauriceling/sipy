@@ -530,7 +530,7 @@ def test_timezone_aware_datetime_index_round_trip():
 
     decoded = _decode_typed(_encode_typed(index))
 
-    pd.testing.assert_index_equal(decoded, index, exact=False)
+    pd.testing.assert_index_equal(decoded, index, exact=True)
     assert str(decoded.dtype) == str(index.dtype)
     assert decoded.dtype.unit == index.dtype.unit
     assert decoded.tz == index.tz
@@ -538,15 +538,360 @@ def test_timezone_aware_datetime_index_round_trip():
     assert decoded.name == index.name
 
 
-def test_invalid_timezone_representation_is_rejected():
-    encoded = {
-        "__sipy_type__": "datetime",
-        "value": "2026-01-02T03:04:05",
-        "timezone": {"kind": "zone", "key": "Invalid/Timezone"},
-        "fold": 0,
-    }
+@pytest.mark.parametrize(
+    ("resolution", "sample"),
+    [
+        ("s", "2026-01-02T03:04:05"),
+        ("ms", "2026-01-02T03:04:05.123000"),
+        ("us", "2026-01-02T03:04:05.123456"),
+        ("ns", "2026-01-02T03:04:05.123456789"),
+    ],
+)
+def test_datetime_index_subday_precision_naive_round_trip(resolution, sample):
+    index = pd.DatetimeIndex(
+        np.array([sample, "NaT"], dtype="datetime64[%s]" % resolution),
+        name="precise_naive",
+    )
 
-    with pytest.raises(ValueError, match="timezone"):
+    decoded = _decode_typed(_encode_typed(index))
+
+    pd.testing.assert_index_equal(decoded, index, exact=True)
+    assert decoded.dtype == index.dtype
+    assert str(decoded.dtype) == "datetime64[%s]" % resolution
+    assert decoded.unit == resolution
+    assert decoded.tz is None
+    assert decoded.name == "precise_naive"
+
+
+@pytest.mark.parametrize(
+    ("resolution", "sample"),
+    [
+        ("s", "2026-01-02T03:04:05"),
+        ("ms", "2026-01-02T03:04:05.123000"),
+        ("us", "2026-01-02T03:04:05.123456"),
+        ("ns", "2026-01-02T03:04:05.123456789"),
+    ],
+)
+def test_datetime_index_subday_precision_tz_aware_round_trip(resolution, sample):
+    singapore = ZoneInfo("Asia/Singapore")
+    target_dtype = pd.DatetimeTZDtype(unit=resolution, tz=singapore)
+    ts = pd.Timestamp(sample, tz=singapore).as_unit(resolution)
+    index = pd.DatetimeIndex([ts, pd.NaT], dtype=target_dtype, name="precise_tz")
+
+    decoded = _decode_typed(_encode_typed(index))
+
+    pd.testing.assert_index_equal(decoded, index, exact=True)
+    assert decoded.dtype == index.dtype
+    assert decoded.dtype.unit == resolution
+    assert decoded.tz == singapore
+    assert decoded.name == "precise_tz"
+
+
+@pytest.mark.parametrize("resolution", ["ns", "us", "ms", "s"])
+def test_empty_and_all_nat_naive_datetime_index_round_trip(resolution):
+    empty_index = pd.DatetimeIndex([], dtype="datetime64[%s]" % resolution, name="empty_naive")
+    nat_index = pd.DatetimeIndex([pd.NaT, pd.NaT], dtype="datetime64[%s]" % resolution, name="nat_naive")
+
+    decoded_empty = _decode_typed(_encode_typed(empty_index))
+    decoded_nat = _decode_typed(_encode_typed(nat_index))
+
+    pd.testing.assert_index_equal(decoded_empty, empty_index, exact=True)
+    pd.testing.assert_index_equal(decoded_nat, nat_index, exact=True)
+    assert decoded_empty.tz is None
+    assert decoded_nat.tz is None
+
+
+@pytest.mark.parametrize("resolution", ["ns", "us", "ms", "s"])
+def test_empty_and_all_nat_tz_aware_datetime_index_round_trip(resolution):
+    singapore = ZoneInfo("Asia/Singapore")
+    target_dtype = pd.DatetimeTZDtype(unit=resolution, tz=singapore)
+    empty_index = pd.DatetimeIndex([], dtype=target_dtype, name="empty_tz")
+    nat_index = pd.DatetimeIndex([pd.NaT, pd.NaT], dtype=target_dtype, name="nat_tz")
+
+    decoded_empty = _decode_typed(_encode_typed(empty_index))
+    decoded_nat = _decode_typed(_encode_typed(nat_index))
+
+    pd.testing.assert_index_equal(decoded_empty, empty_index, exact=True)
+    pd.testing.assert_index_equal(decoded_nat, nat_index, exact=True)
+    assert decoded_empty.tz == singapore
+    assert decoded_nat.tz == singapore
+
+
+def test_fixed_offset_datetime_index_round_trip():
+    fixed = datetime.timezone(datetime.timedelta(hours=8), name="SGT")
+    target_dtype = pd.DatetimeTZDtype(unit="ms", tz=fixed)
+    ts = pd.Timestamp("2026-01-02 03:04:05.123", tz=fixed).as_unit("ms")
+    index = pd.DatetimeIndex([ts, pd.NaT], dtype=target_dtype, name="fixed_idx")
+
+    decoded = _decode_typed(_encode_typed(index))
+
+    pd.testing.assert_index_equal(decoded, index, exact=True)
+    assert decoded.tz == fixed
+
+
+def test_pandas_timestamp_nanosecond_precision_round_trip():
+    naive_ts = pd.Timestamp("2026-01-02 03:04:05.123456789")
+    zi_ts = pd.Timestamp("2026-01-02 03:04:05.123456789", tz=ZoneInfo("Asia/Singapore"))
+    fixed = datetime.timezone(datetime.timedelta(hours=8), name="SGT")
+    fixed_ts = pd.Timestamp("2026-01-02 03:04:05.123456789", tz=fixed)
+
+    for ts in (naive_ts, zi_ts, fixed_ts):
+        decoded = _decode_typed(_encode_typed(ts))
+        assert decoded == ts
+        assert decoded.value == ts.value
+        assert decoded.nanosecond == 789
+        assert decoded.microsecond == 123456
+        assert decoded.tzinfo == ts.tzinfo
+
+
+def test_pytz_ambiguous_datetime_preserves_both_occurrences_when_available():
+    try:
+        import pytz
+    except ImportError:
+        pytest.skip("pytz is not installed")
+
+    eastern = pytz.timezone("America/New_York")
+    wall = datetime.datetime(2026, 11, 1, 1, 30, 0)
+    first = eastern.localize(wall, is_dst=True)
+    second = eastern.localize(wall, is_dst=False)
+
+    decoded_first = _decode_typed(_encode_typed(first))
+    decoded_second = _decode_typed(_encode_typed(second))
+
+    assert decoded_first.replace(tzinfo=None) == wall
+    assert decoded_second.replace(tzinfo=None) == wall
+    assert getattr(decoded_first.tzinfo, "zone", None) == "America/New_York"
+    assert getattr(decoded_second.tzinfo, "zone", None) == "America/New_York"
+    assert decoded_first.utcoffset() == datetime.timedelta(hours=-4)
+    assert decoded_second.utcoffset() == datetime.timedelta(hours=-5)
+    assert decoded_first.timestamp() == first.timestamp()
+    assert decoded_second.timestamp() == second.timestamp()
+    assert decoded_first.timestamp() != decoded_second.timestamp()
+
+
+def test_pytz_ambiguous_pandas_timestamp_nanoseconds_when_available():
+    try:
+        import pytz
+    except ImportError:
+        pytest.skip("pytz is not installed")
+
+    eastern = pytz.timezone("America/New_York")
+    wall = pd.Timestamp("2026-11-01 01:30:00.123456789")
+    first = wall.tz_localize(eastern, ambiguous=True)
+    second = wall.tz_localize(eastern, ambiguous=False)
+
+    decoded_first = _decode_typed(_encode_typed(first))
+    decoded_second = _decode_typed(_encode_typed(second))
+
+    assert decoded_first.tz_localize(None) == wall
+    assert decoded_second.tz_localize(None) == wall
+    assert getattr(decoded_first.tz, "zone", None) == "America/New_York"
+    assert getattr(decoded_second.tz, "zone", None) == "America/New_York"
+    assert decoded_first.utcoffset() == datetime.timedelta(hours=-4)
+    assert decoded_second.utcoffset() == datetime.timedelta(hours=-5)
+    assert decoded_first.nanosecond == 789
+    assert decoded_second.nanosecond == 789
+    assert decoded_first.value == first.value
+    assert decoded_second.value == second.value
+    assert decoded_first.timestamp() == first.timestamp()
+    assert decoded_second.timestamp() == second.timestamp()
+
+
+def test_zoneinfo_ambiguous_datetime_and_timestamp_round_trip():
+    eastern = ZoneInfo("America/New_York")
+    dt_first = datetime.datetime(2026, 11, 1, 1, 30, 0, tzinfo=eastern, fold=0)
+    dt_second = datetime.datetime(2026, 11, 1, 1, 30, 0, tzinfo=eastern, fold=1)
+    ts_first = pd.Timestamp("2026-11-01 01:30:00.123456789").tz_localize(eastern, ambiguous=True)
+    ts_second = pd.Timestamp("2026-11-01 01:30:00.123456789").tz_localize(eastern, ambiguous=False)
+
+    for original in (dt_first, dt_second):
+        decoded = _decode_typed(_encode_typed(original))
+        assert decoded.utcoffset() == original.utcoffset()
+        assert decoded.timestamp() == original.timestamp()
+        assert decoded.fold == original.fold
+
+    for original in (ts_first, ts_second):
+        decoded = _decode_typed(_encode_typed(original))
+        assert decoded.utcoffset() == original.utcoffset()
+        assert decoded.value == original.value
+        assert decoded.nanosecond == 789
+
+
+def test_datetime_series_naive_and_tz_aware_round_trip():
+    singapore = ZoneInfo("Asia/Singapore")
+    fixed = datetime.timezone(datetime.timedelta(hours=8), name="SGT")
+    naive_series = pd.Series(
+        [pd.Timestamp("2026-01-02 03:04:05.123").as_unit("ms"), pd.NaT],
+        index=pd.Index(["a", "b"], name="row"),
+        dtype="datetime64[ms]",
+        name="naive_ms",
+    )
+    zi_series = pd.Series(
+        [pd.Timestamp("2026-01-02 03:04:05.123456789", tz=singapore), pd.NaT],
+        index=pd.Index([1, 2], name="idx"),
+        dtype=pd.DatetimeTZDtype(unit="ns", tz=singapore),
+        name="zi_ns",
+    )
+    fixed_series = pd.Series(
+        [pd.Timestamp("2026-01-02 03:04:05.123456", tz=fixed).as_unit("us"), pd.NaT],
+        dtype=pd.DatetimeTZDtype(unit="us", tz=fixed),
+        name="fixed_us",
+    )
+
+    for series in (naive_series, zi_series, fixed_series):
+        decoded = _decode_typed(_encode_typed(series))
+        pd.testing.assert_series_equal(decoded, series)
+        assert decoded.dtype == series.dtype
+
+
+def test_datetime_dataframe_columns_naive_and_tz_aware_round_trip():
+    singapore = ZoneInfo("Asia/Singapore")
+    fixed = datetime.timezone(datetime.timedelta(hours=8), name="SGT")
+    frame = pd.DataFrame(
+        {
+            "naive_ns": pd.Series(
+                [pd.Timestamp("2026-01-02 03:04:05.123456789"), pd.NaT],
+                dtype="datetime64[ns]",
+            ),
+            "naive_s": pd.Series(
+                [pd.Timestamp("2026-01-02 03:04:05").as_unit("s"), pd.NaT],
+                dtype="datetime64[s]",
+            ),
+            "zi_ns": pd.Series(
+                [pd.Timestamp("2026-01-02 03:04:05.123456789", tz=singapore), pd.NaT],
+                dtype=pd.DatetimeTZDtype(unit="ns", tz=singapore),
+            ),
+            "fixed_us": pd.Series(
+                [pd.Timestamp("2026-01-02 03:04:05.123456", tz=fixed).as_unit("us"), pd.NaT],
+                dtype=pd.DatetimeTZDtype(unit="us", tz=fixed),
+            ),
+        },
+        index=pd.Index(["r1", "r2"], name="row"),
+    )
+    frame.columns.name = "field"
+
+    decoded = _decode_typed(_encode_typed(frame))
+
+    pd.testing.assert_frame_equal(decoded, frame)
+    assert list(decoded.columns) == ["naive_ns", "naive_s", "zi_ns", "fixed_us"]
+    assert isinstance(decoded["zi_ns"].dtype.tz, ZoneInfo)
+    assert decoded["fixed_us"].dtype.tz == fixed
+
+
+def test_pytz_datetime_series_and_dataframe_round_trip_when_available():
+    try:
+        import pytz
+    except ImportError:
+        pytest.skip("pytz is not installed")
+
+    eastern = pytz.timezone("America/New_York")
+    t1 = pd.Timestamp("2026-11-01 01:30:00.123456789").tz_localize(eastern, ambiguous=True)
+    t2 = pd.Timestamp("2026-11-01 01:30:00.123456789").tz_localize(eastern, ambiguous=False)
+    series = pd.Series([t1, t2, pd.NaT], dtype=pd.DatetimeTZDtype(unit="ns", tz=eastern), name="events")
+    frame = pd.DataFrame({"events": series}, index=pd.Index([10, 20, 30], name="id"))
+
+    decoded_series = _decode_typed(_encode_typed(series))
+    decoded_frame = _decode_typed(_encode_typed(frame))
+
+    pd.testing.assert_series_equal(decoded_series, series)
+    pd.testing.assert_frame_equal(decoded_frame, frame)
+    assert getattr(decoded_series.dtype.tz, "zone", None) == "America/New_York"
+
+
+@pytest.mark.parametrize(
+    "encoded",
+    [
+        {
+            "__sipy_type__": "pandas_datetimeindex",
+            "dtype": "datetime64[ns]",
+            "resolution": "ns",
+            "timezone": {"kind": "zoneinfo", "key": "Asia/Singapore"},
+            "name": {"__sipy_type__": "none"},
+            "values": [],
+        },
+        {
+            "__sipy_type__": "pandas_datetimeindex",
+            "dtype": "datetime64[ns, Asia/Singapore]",
+            "resolution": "ns",
+            "timezone": {"kind": "none"},
+            "name": {"__sipy_type__": "none"},
+            "values": [],
+        },
+        {
+            "__sipy_type__": "pandas_datetimeindex",
+            "dtype": "datetime64[ns, America/New_York]",
+            "resolution": "ns",
+            "timezone": {"kind": "zoneinfo", "key": "Asia/Singapore"},
+            "name": {"__sipy_type__": "none"},
+            "values": [],
+        },
+        {
+            "__sipy_type__": "pandas_datetimeindex",
+            "dtype": "datetime64[us, Asia/Singapore]",
+            "resolution": "ns",
+            "timezone": {"kind": "zoneinfo", "key": "Asia/Singapore"},
+            "name": {"__sipy_type__": "none"},
+            "values": [],
+        },
+        {
+            "__sipy_type__": "pandas_datetimeindex",
+            "dtype": "datetime64[ns]",
+            "resolution": "ns",
+            "timezone": {"kind": "none"},
+            "name": {"__sipy_type__": "none"},
+            "values": [{"__sipy_type__": "int", "value": "1"}],
+        },
+    ],
+)
+def test_malformed_datetime_index_combinations_are_rejected(encoded):
+    with pytest.raises(ValueError):
+        _decode_typed(encoded)
+
+
+@pytest.mark.parametrize(
+    "encoded",
+    [
+        {
+            "__sipy_type__": "datetime",
+            "value": "2026-01-02T03:04:05",
+            "timezone": {"kind": "zone", "key": "Invalid/Timezone"},
+            "fold": 0,
+        },
+        {
+            "__sipy_type__": "datetime",
+            "value": "2026-01-02T03:04:05",
+            "timezone": {"kind": "zoneinfo", "key": "Invalid/Timezone"},
+            "fold": 0,
+        },
+        {
+            "__sipy_type__": "datetime",
+            "value": "2026-01-02T03:04:05",
+            "timezone": {"kind": "fixed", "offset_seconds": "28800", "name": "SGT"},
+            "fold": 0,
+        },
+        {
+            "__sipy_type__": "datetime",
+            "value": "2026-01-02T03:04:05",
+            "timezone": {"kind": "unknown_kind", "key": "UTC"},
+            "fold": 0,
+        },
+        {
+            "__sipy_type__": "datetime",
+            "value": "2026-01-02T03:04:05",
+            "timezone": {"kind": "zoneinfo", "key": "Asia/Singapore"},
+            "fold": 0,
+            "offset_seconds": 0,
+        },
+        {
+            "__sipy_type__": "pandas_timestamp",
+            "value": "2026-03-08T02:30:00",
+            "timezone": {"kind": "zoneinfo", "key": "America/New_York"},
+            "fold": 0,
+        },
+    ],
+)
+def test_invalid_timezone_representation_is_rejected(encoded):
+    with pytest.raises(ValueError):
         _decode_typed(encoded)
 
 

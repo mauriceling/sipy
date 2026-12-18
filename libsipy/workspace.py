@@ -164,13 +164,11 @@ def _encode_typed(value):
 
     if isinstance(value, pd.DatetimeIndex):
         dtype_text = str(value.dtype)
-        resolution_match = re.match(r"^datetime64\[(s|ms|us|ns)(?:,.+)?\]$", dtype_text)
-        if not resolution_match:
-            raise TypeError("Unsupported DatetimeIndex dtype resolution: %s" % dtype_text)
+        unit, _ = _parse_datetime_dtype(dtype_text, error_cls=TypeError)
         return {
             _TYPED_MARKER: "pandas_datetimeindex",
             "dtype": dtype_text,
-            "resolution": resolution_match.group(1),
+            "resolution": unit,
             "timezone": _encode_timezone(value.tz),
             "name": _encode_typed(value.name),
             "values": [_encode_typed(item) for item in value.tolist()],
@@ -185,40 +183,17 @@ def _encode_typed(value):
         }
 
     if isinstance(value, pd.Series):
-        if isinstance(value.dtype, pd.CategoricalDtype):
-            return {
-                _TYPED_MARKER: "pandas_series",
-                "dtype": "category",
-                "categories": _encode_typed(value.cat.categories),
-                "ordered": bool(value.cat.ordered),
-                "codes": _encode_typed(value.cat.codes.to_numpy(dtype=np.int64)),
-                "index": _encode_typed(value.index),
-                "name": _encode_typed(value.name),
-            }
-        return {
-            _TYPED_MARKER: "pandas_series",
-            "dtype": str(value.dtype),
-            "values": [_encode_typed(item) for item in value.tolist()],
-            "index": _encode_typed(value.index),
-            "name": _encode_typed(value.name),
-        }
+        encoded_series = _encode_series_or_column(value)
+        encoded_series[_TYPED_MARKER] = "pandas_series"
+        encoded_series["index"] = _encode_typed(value.index)
+        encoded_series["name"] = _encode_typed(value.name)
+        return encoded_series
 
     if isinstance(value, pd.DataFrame):
-        columns = []
-        for position in range(value.shape[1]):
-            column = value.iloc[:, position]
-            if isinstance(column.dtype, pd.CategoricalDtype):
-                columns.append({
-                    "dtype": "category",
-                    "categories": _encode_typed(column.cat.categories),
-                    "ordered": bool(column.cat.ordered),
-                    "codes": _encode_typed(column.cat.codes.to_numpy(dtype=np.int64)),
-                })
-            else:
-                columns.append({
-                    "dtype": str(column.dtype),
-                    "values": [_encode_typed(item) for item in column.tolist()],
-                })
+        columns = [
+            _encode_series_or_column(value.iloc[:, position])
+            for position in range(value.shape[1])
+        ]
         return {
             _TYPED_MARKER: "pandas_dataframe",
             "index": _encode_typed(value.index),
@@ -229,21 +204,26 @@ def _encode_typed(value):
     if isinstance(value, pd.Timestamp):
         tz = value.tzinfo
         wall_value = value.tz_localize(None) if tz is not None else value
+        offset = value.utcoffset() if tz is not None else None
         return {
             _TYPED_MARKER: "pandas_timestamp",
             "value": wall_value.isoformat(),
+            "unit": value.unit,
             "timezone": _encode_timezone(tz),
             "fold": int(getattr(value, "fold", 0)),
+            "offset_seconds": int(offset.total_seconds()) if offset is not None else None,
         }
 
     if isinstance(value, datetime.datetime):
         tz = value.tzinfo
         wall_value = value.replace(tzinfo=None)
+        offset = value.utcoffset() if tz is not None else None
         return {
             _TYPED_MARKER: "datetime",
             "value": wall_value.isoformat(),
             "timezone": _encode_timezone(tz),
             "fold": int(getattr(value, "fold", 0)),
+            "offset_seconds": int(offset.total_seconds()) if offset is not None else None,
         }
 
     if isinstance(value, datetime.date):
@@ -376,19 +356,25 @@ def _decode_typed(encoded):
 
     if type_name == "datetime":
         try:
-            wall_value = datetime.datetime.fromisoformat(encoded["value"])
-            fold = encoded.get("fold", 0)
-            if isinstance(fold, bool) or not isinstance(fold, int) or fold not in (0, 1):
-                raise ValueError("Malformed datetime fold value")
+            value_text = encoded["value"]
+            if not isinstance(value_text, str):
+                raise ValueError("Malformed datetime value")
+            wall_value = datetime.datetime.fromisoformat(value_text)
+            if wall_value.tzinfo is not None:
+                raise ValueError("Malformed datetime wall value")
+            fold = _validate_fold(encoded.get("fold", 0), "datetime")
+            offset_seconds = _validate_offset_seconds(encoded.get("offset_seconds"), "datetime")
         except (KeyError, TypeError, ValueError) as exc:
             raise ValueError("Malformed datetime typed representation") from exc
         try:
             tz = _decode_timezone(encoded.get("timezone", {"kind": "none"}))
         except ValueError as exc:
             raise ValueError("Invalid timezone typed representation") from exc
-        if tz is not None:
-            wall_value = _localize_datetime(wall_value, tz, fold)
-        return wall_value
+        if tz is None:
+            if offset_seconds is not None:
+                raise ValueError("Naive datetime cannot specify UTC offset")
+            return wall_value
+        return _localize_datetime(wall_value, tz, fold=fold, offset_seconds=offset_seconds)
 
     if type_name == "date":
         try:
@@ -408,21 +394,27 @@ def _decode_typed(encoded):
 
     if type_name == "pandas_timestamp":
         try:
-            wall_value = pd.Timestamp(encoded["value"])
+            value_text = encoded["value"]
+            if not isinstance(value_text, str):
+                raise ValueError("Malformed Pandas Timestamp value")
+            wall_value = pd.Timestamp(value_text)
+            if wall_value is pd.NaT or wall_value.tzinfo is not None:
+                raise ValueError("Malformed Pandas Timestamp wall value")
+            unit = encoded.get("unit")
+            if unit is not None:
+                if not isinstance(unit, str) or unit not in ("s", "ms", "us", "ns"):
+                    raise ValueError("Malformed Pandas Timestamp unit")
+                wall_value = wall_value.as_unit(unit)
             tz = _decode_timezone(encoded.get("timezone", {"kind": "none"}))
-            fold = encoded.get("fold", 0)
-            if isinstance(fold, bool) or not isinstance(fold, int) or fold not in (0, 1):
-                raise ValueError("Malformed Pandas Timestamp fold value")
-        except (KeyError, TypeError, ValueError) as exc:
+            fold = _validate_fold(encoded.get("fold", 0), "Pandas Timestamp")
+            offset_seconds = _validate_offset_seconds(encoded.get("offset_seconds"), "Pandas Timestamp")
+        except (KeyError, TypeError, ValueError, OverflowError) as exc:
             raise ValueError("Malformed Pandas Timestamp typed representation") from exc
         if tz is None:
+            if offset_seconds is not None:
+                raise ValueError("Naive Pandas Timestamp cannot specify UTC offset")
             return wall_value
-        try:
-            wall_datetime = wall_value.to_pydatetime(warn=False).replace(tzinfo=None, fold=fold)
-            localized = _localize_datetime(wall_datetime, tz, fold)
-            return pd.Timestamp(localized)
-        except (TypeError, ValueError, OverflowError) as exc:
-            raise ValueError("Malformed Pandas Timestamp timezone") from exc
+        return _localize_pandas_timestamp(wall_value, tz, fold=fold, offset_seconds=offset_seconds)
 
     if type_name == "pandas_datetimeindex":
         try:
@@ -430,31 +422,19 @@ def _decode_typed(encoded):
             resolution = encoded.get("resolution")
             name = _decode_typed(encoded["name"])
             tz = _decode_timezone(encoded.get("timezone", {"kind": "none"}))
-            values = [_decode_typed(item) for item in encoded["values"]]
+            raw_values = encoded["values"]
+            if not isinstance(raw_values, list):
+                raise ValueError("Malformed Pandas DatetimeIndex values list")
+            values = [_decode_typed(item) for item in raw_values]
         except (KeyError, TypeError, ValueError) as exc:
             raise ValueError("Malformed Pandas DatetimeIndex typed representation") from exc
-        if not isinstance(dtype, str):
-            raise ValueError("Invalid DatetimeIndex dtype representation")
-        dtype_match = re.match(r"^datetime64\[(s|ms|us|ns)(?:,.+)?\]$", dtype)
-        if not dtype_match:
-            raise ValueError("Invalid or unsupported DatetimeIndex dtype resolution: %s" % dtype)
-        if resolution is not None and resolution != dtype_match.group(1):
-            raise ValueError("DatetimeIndex resolution does not match dtype representation")
+        target_dtype = _resolve_datetime_dtype(dtype, tz, expected_unit=resolution)
         try:
             if tz is None:
-                reconstructed_values = [pd.NaT if item is pd.NaT else pd.Timestamp(item) for item in values]
-                return pd.DatetimeIndex(reconstructed_values, dtype=dtype, name=name)
-            timezone_values = []
-            for item in values:
-                if item is pd.NaT:
-                    timezone_values.append(pd.NaT)
-                elif isinstance(item, pd.Timestamp):
-                    timezone_values.append(item.tz_convert(tz) if item.tzinfo is not None else item.tz_localize(tz))
-                else:
-                    timezone_values.append(pd.Timestamp(item, tz=tz))
-            canonical_dtype = pd.DatetimeTZDtype(unit=dtype_match.group(1), tz=tz)
-            reconstructed = pd.DatetimeIndex(timezone_values, name=name)
-            return reconstructed.as_unit(dtype_match.group(1))
+                reconstructed_values = _coerce_naive_datetime_values(values)
+                return pd.DatetimeIndex(reconstructed_values, dtype=target_dtype, name=name)
+            timezone_values = _coerce_tz_datetime_values(values, tz)
+            return pd.DatetimeIndex(timezone_values, dtype=target_dtype, name=name)
         except (TypeError, ValueError, OverflowError) as exc:
             raise ValueError("Malformed Pandas DatetimeIndex values") from exc
 
@@ -491,18 +471,11 @@ def _decode_typed(encoded):
         try:
             index = _decode_typed(encoded["index"])
             name = _decode_typed(encoded["name"])
-            dtype = encoded["dtype"]
         except (KeyError, TypeError, ValueError) as exc:
             raise ValueError("Malformed Pandas Series typed representation") from exc
         try:
-            if dtype == "category":
-                categories = _decode_typed(encoded["categories"])
-                codes = _decode_typed(encoded["codes"])
-                categorical_dtype = pd.CategoricalDtype(categories=categories, ordered=bool(encoded["ordered"]))
-                values = pd.Categorical.from_codes(codes, dtype=categorical_dtype)
-            else:
-                values = [_decode_typed(item) for item in encoded["values"]]
-            return pd.Series(values, index=index, name=name, dtype=dtype)
+            values, target_dtype = _decode_series_or_column(encoded)
+            return pd.Series(values, index=index, name=name, dtype=target_dtype)
         except (KeyError, TypeError, ValueError) as exc:
             raise ValueError("Malformed Pandas Series values") from exc
 
@@ -519,18 +492,11 @@ def _decode_typed(encoded):
         frame = pd.DataFrame(index=index)
         for position, column_repr in enumerate(column_representations):
             try:
-                dtype = column_repr["dtype"]
-                if dtype == "category":
-                    categories = _decode_typed(column_repr["categories"])
-                    codes = _decode_typed(column_repr["codes"])
-                    categorical_dtype = pd.CategoricalDtype(categories=categories, ordered=bool(column_repr["ordered"]))
-                    values = pd.Categorical.from_codes(codes, dtype=categorical_dtype)
-                else:
-                    values = pd.Series(
-                        [_decode_typed(item) for item in column_repr["values"]],
-                        dtype=dtype,
-                    ).array
-                frame.insert(position, columns[position], values, allow_duplicates=True)
+                if not isinstance(column_repr, dict):
+                    raise ValueError("Malformed Pandas DataFrame column")
+                values, target_dtype = _decode_series_or_column(column_repr)
+                column_array = values if isinstance(values, pd.Categorical) else pd.Series(values, dtype=target_dtype).array
+                frame.insert(position, columns[position], column_array, allow_duplicates=True)
             except (KeyError, TypeError, ValueError) as exc:
                 raise ValueError("Malformed Pandas DataFrame column representation") from exc
         frame.index = index
@@ -764,16 +730,207 @@ def _is_pytz_timezone(tz):
     return hasattr(tz, "localize") and hasattr(tz, "zone")
 
 
-def _localize_datetime(wall_value, tz, fold=0):
+def _validate_fold(fold, label):
+    if isinstance(fold, bool) or not isinstance(fold, int) or fold not in (0, 1):
+        raise ValueError("Malformed %s fold value" % label)
+    return fold
+
+
+def _validate_offset_seconds(offset_seconds, label):
+    if offset_seconds is None:
+        return None
+    if isinstance(offset_seconds, bool) or not isinstance(offset_seconds, int):
+        raise ValueError("Malformed %s UTC offset value" % label)
+    return offset_seconds
+
+
+def _parse_datetime_dtype(dtype_text, error_cls=ValueError):
+    if not isinstance(dtype_text, str):
+        raise error_cls("Invalid datetime dtype representation")
+    match = re.match(r"^datetime64\[(s|ms|us|ns)(?:,(.+))?\]$", dtype_text)
+    if not match:
+        raise error_cls("Invalid or unsupported datetime dtype resolution: %s" % dtype_text)
+    unit = match.group(1)
+    tz_spec = match.group(2)
+    if tz_spec is not None:
+        tz_spec = tz_spec.strip()
+        if not tz_spec:
+            raise error_cls("Invalid datetime timezone specification in dtype: %s" % dtype_text)
+    return unit, tz_spec
+
+
+def _resolve_datetime_dtype(dtype_text, tz, expected_unit=None):
+    unit, tz_spec = _parse_datetime_dtype(dtype_text, error_cls=ValueError)
+    if expected_unit is not None and expected_unit != unit:
+        raise ValueError("Datetime resolution does not match dtype representation")
+    if tz_spec is None:
+        if tz is not None:
+            raise ValueError("Datetime dtype is timezone-naive but timezone is specified")
+        return dtype_text
+    if tz is None:
+        raise ValueError("Datetime dtype specifies a timezone but timezone is none")
+    try:
+        canonical_dtype = pd.DatetimeTZDtype(unit=unit, tz=tz)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Invalid datetime timezone dtype") from exc
+    if tz_spec != str(canonical_dtype.tz):
+        raise ValueError("Datetime timezone does not match dtype representation")
+    return canonical_dtype
+
+
+def _coerce_naive_datetime_values(values):
+    reconstructed = []
+    for item in values:
+        if item is pd.NaT:
+            reconstructed.append(pd.NaT)
+        elif isinstance(item, pd.Timestamp):
+            if item.tzinfo is not None:
+                raise ValueError("Timezone-naive datetime container cannot contain timezone-aware values")
+            reconstructed.append(item)
+        elif isinstance(item, datetime.datetime):
+            if item.tzinfo is not None:
+                raise ValueError("Timezone-naive datetime container cannot contain timezone-aware values")
+            reconstructed.append(pd.Timestamp(item))
+        elif isinstance(item, (datetime.date, str)):
+            parsed = pd.Timestamp(item)
+            if parsed is not pd.NaT and parsed.tzinfo is not None:
+                raise ValueError("Timezone-naive datetime container cannot contain timezone-aware values")
+            reconstructed.append(parsed)
+        else:
+            raise ValueError("Unsupported datetime value type: %s" % type(item).__name__)
+    return reconstructed
+
+
+def _coerce_tz_datetime_values(values, tz):
+    timezone_values = []
+    for item in values:
+        if item is pd.NaT:
+            timezone_values.append(pd.NaT)
+        elif isinstance(item, pd.Timestamp):
+            if item.tzinfo is not None:
+                timezone_values.append(item.tz_convert(tz))
+            else:
+                timezone_values.append(_localize_pandas_timestamp(item, tz))
+        elif isinstance(item, datetime.datetime):
+            if item.tzinfo is not None:
+                timezone_values.append(pd.Timestamp(item).tz_convert(tz))
+            else:
+                timezone_values.append(_localize_pandas_timestamp(pd.Timestamp(item), tz))
+        elif isinstance(item, (datetime.date, str)):
+            parsed = pd.Timestamp(item)
+            if parsed is pd.NaT:
+                timezone_values.append(pd.NaT)
+            elif parsed.tzinfo is not None:
+                timezone_values.append(parsed.tz_convert(tz))
+            else:
+                timezone_values.append(_localize_pandas_timestamp(parsed, tz))
+        else:
+            raise ValueError("Unsupported timezone-aware datetime value type: %s" % type(item).__name__)
+    return timezone_values
+
+
+def _encode_series_or_column(series):
+    if isinstance(series.dtype, pd.CategoricalDtype):
+        return {
+            "dtype": "category",
+            "categories": _encode_typed(series.cat.categories),
+            "ordered": bool(series.cat.ordered),
+            "codes": _encode_typed(series.cat.codes.to_numpy(dtype=np.int64)),
+        }
+    if isinstance(series.dtype, pd.DatetimeTZDtype):
+        return {
+            "dtype": str(series.dtype),
+            "unit": series.dtype.unit,
+            "timezone": _encode_timezone(series.dtype.tz),
+            "values": [_encode_typed(item) for item in series.tolist()],
+        }
+    return {
+        "dtype": str(series.dtype),
+        "values": [_encode_typed(item) for item in series.tolist()],
+    }
+
+
+def _decode_series_or_column(representation):
+    dtype = representation["dtype"]
+    if dtype == "category":
+        categories = _decode_typed(representation["categories"])
+        codes = _decode_typed(representation["codes"])
+        categorical_dtype = pd.CategoricalDtype(categories=categories, ordered=bool(representation["ordered"]))
+        return pd.Categorical.from_codes(codes, dtype=categorical_dtype), "category"
+    if not isinstance(dtype, str):
+        raise ValueError("Invalid Series/column dtype representation")
+    raw_values = representation["values"]
+    if not isinstance(raw_values, list):
+        raise ValueError("Malformed Series/column values list")
+    values = [_decode_typed(item) for item in raw_values]
+    if dtype.startswith("datetime64["):
+        tz = _decode_timezone(representation.get("timezone", {"kind": "none"}))
+        target_dtype = _resolve_datetime_dtype(dtype, tz, expected_unit=representation.get("unit"))
+        if tz is None:
+            return _coerce_naive_datetime_values(values), target_dtype
+        return _coerce_tz_datetime_values(values, tz), target_dtype
+    if "timezone" in representation:
+        raise ValueError("Non-datetime dtype cannot specify timezone")
+    return values, dtype
+
+
+def _localize_datetime(wall_value, tz, fold=0, offset_seconds=None):
+    wall_naive = wall_value.replace(tzinfo=None)
     if _is_pytz_timezone(tz):
         try:
-            return tz.localize(wall_value.replace(tzinfo=None), is_dst=None)
-        except Exception:
-            try:
-                return tz.localize(wall_value.replace(tzinfo=None), is_dst=(fold == 1))
-            except Exception as exc:
+            localized = tz.localize(wall_naive, is_dst=None)
+        except Exception as exc:
+            if exc.__class__.__name__ != "AmbiguousTimeError":
                 raise ValueError("Unable to localize datetime with pytz timezone") from exc
-    return wall_value.replace(tzinfo=tz, fold=fold)
+            try:
+                first = tz.localize(wall_naive, is_dst=True)
+                second = tz.localize(wall_naive, is_dst=False)
+            except Exception as inner_exc:
+                raise ValueError("Unable to localize datetime with pytz timezone") from inner_exc
+            if offset_seconds is not None:
+                for candidate in (first, second):
+                    offset = candidate.utcoffset()
+                    if offset is not None and int(offset.total_seconds()) == offset_seconds:
+                        return candidate
+                raise ValueError("Datetime UTC offset does not match pytz timezone")
+            return first if fold == 0 else second
+        if offset_seconds is not None:
+            offset = localized.utcoffset()
+            if offset is None or int(offset.total_seconds()) != offset_seconds:
+                raise ValueError("Datetime UTC offset does not match pytz timezone")
+        return localized
+
+    localized = wall_naive.replace(tzinfo=tz, fold=fold)
+    if offset_seconds is not None:
+        offset = localized.utcoffset()
+        if offset is None or int(offset.total_seconds()) != offset_seconds:
+            raise ValueError("Datetime UTC offset does not match timezone")
+    return localized
+
+
+def _localize_pandas_timestamp(wall_value, tz, fold=0, offset_seconds=None):
+    try:
+        localized = wall_value.tz_localize(tz, ambiguous="raise")
+    except Exception as exc:
+        if exc.__class__.__name__ != "AmbiguousTimeError":
+            raise ValueError("Malformed Pandas Timestamp timezone") from exc
+        try:
+            first = wall_value.tz_localize(tz, ambiguous=True)
+            second = wall_value.tz_localize(tz, ambiguous=False)
+        except Exception as inner_exc:
+            raise ValueError("Malformed Pandas Timestamp timezone") from inner_exc
+        if offset_seconds is not None:
+            for candidate in (first, second):
+                offset = candidate.utcoffset()
+                if offset is not None and int(offset.total_seconds()) == offset_seconds:
+                    return candidate
+            raise ValueError("Pandas Timestamp UTC offset does not match timezone")
+        return first if fold == 0 else second
+    if offset_seconds is not None:
+        offset = localized.utcoffset()
+        if offset is None or int(offset.total_seconds()) != offset_seconds:
+            raise ValueError("Pandas Timestamp UTC offset does not match timezone")
+    return localized
 
 
 def _validate_dictionary_key(key):
@@ -783,8 +940,6 @@ def _validate_dictionary_key(key):
         for element in key:
             _validate_dictionary_key(element)
         return
-    if isinstance(key, (datetime.datetime, datetime.date, datetime.timedelta, pd.Timestamp)):
-        raise TypeError("Unsupported dictionary key type: %s" % type(key).__name__)
     raise TypeError("Unsupported dictionary key type: %s" % type(key).__name__)
 
 
