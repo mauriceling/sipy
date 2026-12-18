@@ -1,5 +1,6 @@
 import base64
 import datetime
+import json
 import math
 from zoneinfo import ZoneInfo
 
@@ -84,11 +85,11 @@ def test_json_missing_file_raises(tmp_path):
         load_workspace_json(str(missing))
 
 
-def test_json_unsupported_float_data_type_raises(tmp_path):
+def test_json_unsupported_object_data_type_raises(tmp_path):
     filepath = tmp_path / "unsupported.SEnvJ"
 
-    with pytest.raises(TypeError, match="Unsupported type"):
-        save_workspace_json(str(filepath), {"data": {"numeric": 3.14}})
+    with pytest.raises(TypeError, match="Unsupported workspace value type"):
+        save_workspace_json(str(filepath), {"data": {"unsupported": object()}})
 
 
 def test_json_save_does_not_modify_original_workspace(tmp_path, workspace_payload):
@@ -956,3 +957,367 @@ def test_multiindex_with_missing_values_round_trip():
     decoded = _decode_typed(_encode_typed(index))
 
     pd.testing.assert_index_equal(decoded, index)
+
+
+def test_json_v2_schema_header_and_complete_workspace_round_trip(tmp_path):
+    filepath = tmp_path / "v2_complete.SEnvJ"
+    payload = {
+        "count": 12,
+        "environment": {"timing": True, "verbosity": 2, "separator": ",", "prompt": ">>>"},
+        "history": {"1": "let x be float 3.14", "2": "let meta be dict a:1"},
+        "data": {
+            "empty": None,
+            "flag": False,
+            "count_val": 42,
+            "pi": 3.14,
+            "label": "SiPy",
+            "nested": [1, ("inner", {7: "seven", ("k", 2): [True, None]})],
+            "mapping": {"alpha": [1, 2], 5: ("tuple", 2.5)},
+        },
+        "result": {"1": 3.14, "2": ["ok", {"count": 1}]},
+        "timestamp": {"1": "100.5;2026-12-18 18:00:00"},
+    }
+
+    save_workspace_json(str(filepath), payload)
+    raw = json.loads(filepath.read_text(encoding="utf-8"))
+
+    assert raw["format"] == "SiPy-Workspace-2.0"
+    assert raw["version"] == "2.0"
+    assert raw["metadata"] == {"count": 12}
+    assert set(raw) == {
+        "format",
+        "version",
+        "metadata",
+        "environment",
+        "history",
+        "data",
+        "result",
+        "timestamp",
+    }
+
+    loaded = load_workspace_json(str(filepath))
+    assert loaded == payload
+    assert isinstance(loaded["data"]["nested"][1], tuple)
+    assert isinstance(loaded["data"]["mapping"][5], tuple)
+
+
+def test_json_v2_numpy_scalars_and_arrays_round_trip(tmp_path):
+    filepath = tmp_path / "v2_numpy.SEnvJ"
+    payload = {
+        "count": 4,
+        "environment": {},
+        "history": {},
+        "data": {
+            "i16": np.int16(-17),
+            "i64": np.int64(9001),
+            "f32": np.float32(1.25),
+            "f64": np.float64(-3.5),
+            "b": np.bool_(True),
+            "vec": np.array([10, 20, 30], dtype=np.int32),
+            "mat": np.array([[True, False], [False, True]], dtype=np.bool_),
+            "cube": np.zeros((2, 2, 2), dtype=np.float32),
+            "empty": np.empty((0, 3), dtype=np.float64),
+        },
+        "result": {},
+        "timestamp": {},
+    }
+
+    save_workspace_json(str(filepath), payload)
+    loaded = load_workspace_json(str(filepath))
+
+    for key in ("i16", "i64", "f32", "f64", "b"):
+        assert type(loaded["data"][key]) is type(payload["data"][key])
+        assert loaded["data"][key].dtype == payload["data"][key].dtype
+        assert loaded["data"][key] == payload["data"][key]
+
+    for key in ("vec", "mat", "cube", "empty"):
+        np.testing.assert_array_equal(loaded["data"][key], payload["data"][key])
+        assert loaded["data"][key].dtype == payload["data"][key].dtype
+        assert loaded["data"][key].shape == payload["data"][key].shape
+
+
+def test_json_v2_pandas_objects_datetimes_and_timezones_round_trip(tmp_path):
+    filepath = tmp_path / "v2_pandas.SEnvJ"
+    singapore = ZoneInfo("Asia/Singapore")
+    fixed = datetime.timezone(datetime.timedelta(hours=8), name="SGT")
+    named_index = pd.Index([10, 20, 30], name="sample_id")
+    multi_index = pd.MultiIndex.from_arrays([["A", "A", None], [1, None, 3]], names=["grp", "step"])
+    series = pd.Series(
+        [pd.Timestamp("2026-01-02 03:04:05.123456789", tz=singapore), pd.NaT],
+        index=pd.Index(["first", "second"], name="obs"),
+        dtype=pd.DatetimeTZDtype(unit="ns", tz=singapore),
+        name="observed_at",
+    )
+    frame = pd.DataFrame(
+        {
+            "nullable_int": pd.Series([1, pd.NA], dtype="Int64"),
+            "nullable_bool": pd.Series([True, pd.NA], dtype="boolean"),
+            "category": pd.Series(pd.Categorical(["low", "high"], categories=["low", "high"], ordered=True)),
+            "naive_ms": pd.Series([pd.Timestamp("2026-01-02 03:04:05.123").as_unit("ms"), pd.NaT], dtype="datetime64[ms]"),
+            "tz_fixed": pd.Series(
+                [pd.Timestamp("2026-01-02 03:04:05.123456", tz=fixed).as_unit("us"), pd.NaT],
+                dtype=pd.DatetimeTZDtype(unit="us", tz=fixed),
+            ),
+        },
+        index=pd.Index(["r1", "r2"], name="row"),
+    )
+    frame.columns.name = "field"
+    dt_index = pd.DatetimeIndex(
+        [pd.Timestamp("2026-01-02 03:04:05.123456789", tz=singapore), pd.NaT],
+        dtype=pd.DatetimeTZDtype(unit="ns", tz=singapore),
+        name="events",
+    )
+
+    payload = {
+        "count": 6,
+        "environment": {"timing": False},
+        "history": {"1": "load"},
+        "data": {
+            "named_index": named_index,
+            "multi_index": multi_index,
+            "dt_index": dt_index,
+            "series": series,
+            "frame": frame,
+        },
+        "result": {"1": series},
+        "timestamp": {"1": "1;2026-12-18"},
+    }
+
+    save_workspace_json(str(filepath), payload)
+    loaded = load_workspace_json(str(filepath))
+
+    pd.testing.assert_index_equal(loaded["data"]["named_index"], named_index, exact=True)
+    pd.testing.assert_index_equal(loaded["data"]["multi_index"], multi_index, exact=True)
+    pd.testing.assert_index_equal(loaded["data"]["dt_index"], dt_index, exact=True)
+    pd.testing.assert_series_equal(loaded["data"]["series"], series)
+    pd.testing.assert_series_equal(loaded["result"]["1"], series)
+    pd.testing.assert_frame_equal(loaded["data"]["frame"], frame)
+    assert list(loaded["data"]["frame"].columns) == ["nullable_int", "nullable_bool", "category", "naive_ms", "tz_fixed"]
+
+
+def test_json_v2_special_values_use_strict_json(tmp_path):
+    filepath = tmp_path / "v2_special.SEnvJ"
+    payload = {
+        "count": 1,
+        "environment": {},
+        "history": {},
+        "data": {
+            "none_val": None,
+            "nan_val": float("nan"),
+            "pos_inf": float("inf"),
+            "neg_inf": float("-inf"),
+            "pd_na": pd.NA,
+            "pd_nat": pd.NaT,
+        },
+        "result": {"1": [float("nan"), None, pd.NA]},
+        "timestamp": {},
+    }
+
+    save_workspace_json(str(filepath), payload)
+
+    def reject_constant(token):
+        raise ValueError(f"Non-standard JSON constant found: {token}")
+
+    json.loads(filepath.read_text(encoding="utf-8"), parse_constant=reject_constant)
+
+    loaded = load_workspace_json(str(filepath))
+    assert loaded["data"]["none_val"] is None
+    assert math.isnan(loaded["data"]["nan_val"])
+    assert loaded["data"]["pos_inf"] == float("inf")
+    assert loaded["data"]["neg_inf"] == float("-inf")
+    assert loaded["data"]["pd_na"] is pd.NA
+    assert loaded["data"]["pd_nat"] is pd.NaT
+    assert math.isnan(loaded["result"]["1"][0])
+    assert loaded["result"]["1"][1] is None
+    assert loaded["result"]["1"][2] is pd.NA
+
+
+def test_json_legacy_v1_load_and_resave_as_v2(tmp_path):
+    legacy_path = tmp_path / "legacy_v1.SEnvJ"
+    upgraded_path = tmp_path / "upgraded_v2.SEnvJ"
+    frame = pd.DataFrame({"x": [1.5, 2.5], "y": ["a", "b"]}, index=[0, 1])
+    series = pd.Series([10, 20], index=["p", "q"])
+    legacy_doc = {
+        "version": "SiPy-Workspace-1.0",
+        "count": 5,
+        "environment": {"timing": "True", "separator": ",", "plugin_suppress": "False"},
+        "history": {"1": "let x be list 1,2"},
+        "data": {
+            "frame": {"__type__": "DataFrame", "value": frame.to_json(orient="split")},
+            "series": {"__type__": "Series", "value": series.to_json(orient="split")},
+        },
+        "result": {"1": "done"},
+        "timestamp": {"1": "123;2026-01-01"},
+    }
+    legacy_text = json.dumps(legacy_doc, indent=2)
+    legacy_path.write_text(legacy_text, encoding="utf-8")
+
+    loaded = load_workspace_json(str(legacy_path))
+
+    assert legacy_path.read_text(encoding="utf-8") == legacy_text
+    assert loaded["count"] == 5
+    assert loaded["environment"] == {"timing": True, "separator": ",", "plugin_suppress": False}
+    assert loaded["history"] == {"1": "let x be list 1,2"}
+    assert loaded["result"] == {"1": "done"}
+    assert loaded["timestamp"] == {"1": "123;2026-01-01"}
+    pd.testing.assert_frame_equal(loaded["data"]["frame"], frame)
+    pd.testing.assert_series_equal(loaded["data"]["series"], series, check_names=False)
+
+    save_workspace_json(str(upgraded_path), loaded)
+    upgraded_raw = json.loads(upgraded_path.read_text(encoding="utf-8"))
+    assert upgraded_raw["format"] == "SiPy-Workspace-2.0"
+    assert upgraded_raw["version"] == "2.0"
+
+    reloaded = load_workspace_json(str(upgraded_path))
+    assert reloaded["count"] == 5
+    assert reloaded["environment"] == loaded["environment"]
+    pd.testing.assert_frame_equal(reloaded["data"]["frame"], loaded["data"]["frame"])
+    pd.testing.assert_series_equal(reloaded["data"]["series"], loaded["data"]["series"])
+
+
+def test_json_legacy_v1_unknown_data_type_raises(tmp_path):
+    legacy_path = tmp_path / "legacy_unknown_type.SEnvJ"
+    legacy_doc = {
+        "version": "SiPy-Workspace-1.0",
+        "count": 1,
+        "environment": {},
+        "history": {},
+        "data": {
+            "bad": {"__type__": "CustomMatrix", "value": "[]"},
+        },
+        "result": {},
+        "timestamp": {},
+    }
+    legacy_path.write_text(json.dumps(legacy_doc), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="Unsupported type CustomMatrix for bad"):
+        load_workspace_json(str(legacy_path))
+
+
+@pytest.mark.parametrize(
+    ("document", "match"),
+    [
+        ([], "top-level"),
+        ({}, "missing format and version"),
+        ({"format": "Other-App-1.0", "version": "1.0"}, "Invalid workspace format"),
+        ({"format": 123, "version": "2.0"}, "Invalid workspace format"),
+        ({"format": "SiPy-Workspace-3.0", "version": "3.0"}, "Unsupported workspace format version"),
+        ({"format": "SiPy-Workspace-2.0", "version": "3.0"}, "Unsupported workspace format version"),
+        ({"format": "SiPy-Workspace-2.0"}, "missing required fields: version"),
+        ({"version": "SiPy-Workspace-3.0", "count": 0}, "Unsupported workspace version"),
+        ({"format": "SiPy-Workspace-2.0", "version": "2.0", "metadata": {"count": 0}}, "missing required fields"),
+        (
+            {
+                "format": "SiPy-Workspace-2.0",
+                "version": "2.0",
+                "metadata": {},
+                "environment": {},
+                "history": {},
+                "data": {},
+                "result": {},
+                "timestamp": {},
+            },
+            "missing metadata count",
+        ),
+        (
+            {
+                "format": "SiPy-Workspace-2.0",
+                "version": "2.0",
+                "metadata": {"count": 0},
+                "environment": {},
+                "history": {},
+                "data": {"bad": {"__sipy_type__": "unknown_tag"}},
+                "result": {},
+                "timestamp": {},
+            },
+            "Unsupported typed representation",
+        ),
+        (
+            {
+                "format": "SiPy-Workspace-2.0",
+                "version": "2.0",
+                "metadata": {"count": 0},
+                "environment": {},
+                "history": {},
+                "data": {
+                    "bad_arr": {
+                        "__sipy_type__": "numpy_array",
+                        "dtype": "<i4",
+                        "shape": [-1],
+                        "data": "",
+                    }
+                },
+                "result": {},
+                "timestamp": {},
+            },
+            "negative",
+        ),
+    ],
+)
+def test_json_load_rejects_malformed_and_unsupported_documents(tmp_path, document, match):
+    filepath = tmp_path / "invalid.SEnvJ"
+    filepath.write_text(json.dumps(document), encoding="utf-8")
+
+    with pytest.raises(ValueError, match=match):
+        load_workspace_json(str(filepath))
+
+
+def test_json_load_rejects_invalid_json_syntax(tmp_path):
+    filepath = tmp_path / "corrupt.SEnvJ"
+    filepath.write_text("{not valid json", encoding="utf-8")
+
+    with pytest.raises(json.JSONDecodeError):
+        load_workspace_json(str(filepath))
+
+
+def test_json_failed_save_preserves_existing_file_and_cleans_temp_files(tmp_path, workspace_payload, monkeypatch):
+    filepath = tmp_path / "workspace.SEnvJ"
+    save_workspace_json(str(filepath), workspace_payload)
+    original_bytes = filepath.read_bytes()
+
+    with pytest.raises(TypeError, match="Unsupported workspace value type"):
+        save_workspace_json(str(filepath), {"count": 99, "data": {"bad": object()}})
+
+    assert filepath.read_bytes() == original_bytes
+    assert list(tmp_path.iterdir()) == [filepath]
+
+    def fail_replace(src, dst):
+        raise PermissionError("Simulated permission error")
+
+    monkeypatch.setattr("libsipy.workspace.os.replace", fail_replace)
+    with pytest.raises(PermissionError, match="Simulated permission error"):
+        save_workspace_json(str(filepath), {"count": 99, "data": {"x": 1}})
+
+    assert filepath.read_bytes() == original_bytes
+    assert list(tmp_path.iterdir()) == [filepath]
+
+
+def test_json_save_rejects_missing_directory_and_directory_target(tmp_path, workspace_payload):
+    missing_dir_target = tmp_path / "nonexistent_dir" / "workspace.SEnvJ"
+    with pytest.raises(FileNotFoundError):
+        save_workspace_json(str(missing_dir_target), workspace_payload)
+
+    with pytest.raises(IsADirectoryError):
+        save_workspace_json(str(tmp_path), workspace_payload)
+
+
+def test_json_save_does_not_mutate_nested_workspace_objects(tmp_path):
+    filepath = tmp_path / "immutability.SEnvJ"
+    nested_list = [1, 2]
+    nested_dict = {"inner": nested_list}
+    array = np.array([1, 2, 3], dtype=np.int64)
+    payload = {
+        "count": 2,
+        "environment": {"timing": False},
+        "history": {"1": "cmd"},
+        "data": {"arr": array, "nested": nested_dict},
+        "result": {"1": "ok"},
+        "timestamp": {"1": "1;2026"},
+    }
+
+    save_workspace_json(str(filepath), payload)
+
+    assert payload["count"] == 2
+    assert payload["environment"] == {"timing": False}
+    assert payload["data"]["nested"] == {"inner": [1, 2]}
+    np.testing.assert_array_equal(payload["data"]["arr"], np.array([1, 2, 3], dtype=np.int64))

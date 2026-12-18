@@ -27,6 +27,7 @@ import json
 import math
 import os
 import re
+import tempfile
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import numpy as np
@@ -34,6 +35,10 @@ import pandas as pd
 
 version = "SiPy-Workspace-1.0"
 
+_JSON_FORMAT_ID = "SiPy-Workspace-2.0"
+_JSON_FORMAT_VERSION = "2.0"
+_LEGACY_JSON_VERSION = "SiPy-Workspace-1.0"
+_JSON_V2_SECTIONS = ("environment", "history", "data", "result", "timestamp")
 _TYPED_MARKER = "__sipy_type__"
 
 
@@ -508,28 +513,14 @@ def _decode_typed(encoded):
 # -----------------------------
 # Internal Helpers
 # -----------------------------
-def _serialize_data_json(data_dict):
-    """Convert Pandas objects into JSON-serializable form."""
-    serialized = {}
-    for name, obj in data_dict.items():
-        if isinstance(obj, pd.DataFrame):
-            serialized[name] = {
-                "__type__": "DataFrame",
-                "value": obj.to_json(orient="split")
-            }
-        elif isinstance(obj, pd.Series):
-            serialized[name] = {
-                "__type__": "Series",
-                "value": obj.to_json(orient="split")
-            }
-        else:
-            raise TypeError(f"Unsupported type {type(obj)} for {name}")
-    return serialized
-
 def _deserialize_data_json(data_dict):
-    """Reconstruct Pandas objects from JSON-serialized form."""
+    """Reconstruct Pandas objects from legacy JSON v1.0 serialized form."""
+    if not isinstance(data_dict, dict):
+        raise ValueError("Malformed legacy workspace data section")
     deserialized = {}
     for name, obj in data_dict.items():
+        if not isinstance(obj, dict) or "__type__" not in obj or "value" not in obj:
+            raise ValueError(f"Malformed legacy data entry for {name}")
         if obj["__type__"] == "DataFrame":
             deserialized[name] = pd.read_json(obj["value"], orient="split")
         elif obj["__type__"] == "Series":
@@ -539,47 +530,178 @@ def _deserialize_data_json(data_dict):
     return deserialized
 
 
+def _encode_workspace_section(section, section_name):
+    if not isinstance(section, dict):
+        raise TypeError(f"Workspace section '{section_name}' must be a dictionary")
+    encoded = {}
+    for key, value in section.items():
+        if not isinstance(key, str):
+            raise TypeError(f"Workspace section '{section_name}' keys must be strings, got {type(key).__name__}")
+        encoded[key] = _encode_typed(value)
+    return encoded
+
+
+def _decode_workspace_section(section, section_name):
+    if not isinstance(section, dict):
+        raise ValueError(f"Malformed workspace section '{section_name}': expected dictionary")
+    decoded = {}
+    for key, encoded_value in section.items():
+        if not isinstance(key, str):
+            raise ValueError(f"Malformed workspace section '{section_name}': keys must be strings")
+        decoded[key] = _decode_typed(encoded_value)
+    return decoded
+
+
+def _validate_workspace_count(count):
+    if isinstance(count, bool) or not isinstance(count, int):
+        raise TypeError("Workspace 'count' must be an integer")
+    return count
+
+
+def _atomic_write_text(filepath, text):
+    abs_path = os.path.abspath(filepath)
+    if os.path.isdir(abs_path):
+        raise IsADirectoryError(f"Workspace destination is a directory: {filepath}")
+    dest_dir = os.path.dirname(abs_path)
+    if not os.path.isdir(dest_dir):
+        raise FileNotFoundError(f"Workspace destination directory not found: {dest_dir}")
+
+    fd, temp_path = tempfile.mkstemp(prefix=".sipy_workspace_", suffix=".tmp", dir=dest_dir)
+    fd_owned = False
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            fd_owned = True
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp_path, abs_path)
+    except BaseException:
+        if not fd_owned:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        if os.path.exists(temp_path):
+            try:
+                os.remove(temp_path)
+            except OSError:
+                pass
+        raise
+
+
+def _load_workspace_json_v1(raw):
+    count = raw.get("count", 0)
+    if isinstance(count, bool) or not isinstance(count, int):
+        raise ValueError("Malformed legacy workspace count")
+    raw_environment = raw.get("environment", {})
+    if not isinstance(raw_environment, dict):
+        raise ValueError("Malformed legacy workspace environment section")
+    environment = dict(raw_environment)
+    for k in environment:
+        if environment[k] == "True":
+            environment[k] = True
+        if environment[k] == "False":
+            environment[k] = False
+
+    history = raw.get("history", {})
+    result = raw.get("result", {})
+    timestamp = raw.get("timestamp", {})
+    if not isinstance(history, dict) or not isinstance(result, dict) or not isinstance(timestamp, dict):
+        raise ValueError("Malformed legacy workspace metadata sections")
+
+    return {
+        "count": count,
+        "environment": environment,
+        "history": dict(history),
+        "data": _deserialize_data_json(raw.get("data", {})),
+        "result": dict(result),
+        "timestamp": dict(timestamp),
+    }
+
+
+def _load_workspace_json_v2(raw):
+    required_fields = ("format", "version", "metadata") + _JSON_V2_SECTIONS
+    missing = [field for field in required_fields if field not in raw]
+    if missing:
+        raise ValueError("Malformed workspace JSON: missing required fields: %s" % ", ".join(missing))
+
+    metadata = raw["metadata"]
+    if not isinstance(metadata, dict) or "count" not in metadata:
+        raise ValueError("Malformed workspace JSON: missing metadata count")
+    count = metadata["count"]
+    if isinstance(count, bool) or not isinstance(count, int):
+        raise ValueError("Malformed workspace JSON: metadata count must be an integer")
+
+    workspace = {"count": count}
+    for section_name in _JSON_V2_SECTIONS:
+        workspace[section_name] = _decode_workspace_section(raw[section_name], section_name)
+    return workspace
+
+
 # -----------------------------
 # JSON Save / Load
 # -----------------------------
 def save_workspace_json(filepath, workspace_dict):
-    """Save workspace to JSON file (human-readable, cross-version safe)."""
-    to_store = {
-        "version": version,
-        "count": workspace_dict.get("count", 0),
-        "environment": workspace_dict.get("environment", {}),
-        "history": workspace_dict.get("history", {}),
-        "data": _serialize_data_json(workspace_dict.get("data", {})),
-        "result": workspace_dict.get("result", {}),
-        "timestamp": workspace_dict.get("timestamp", {})
-    }
+    """Save workspace to JSON v2.0 file using atomic replacement."""
+    if not isinstance(workspace_dict, dict):
+        raise TypeError("Workspace payload must be a dictionary")
 
-    with open(filepath, "w", encoding="utf-8") as f:
-        json.dump(to_store, f, indent=2)
+    path_str = os.fspath(filepath)
+    if not path_str:
+        raise ValueError("Workspace file path must not be empty")
+    count = _validate_workspace_count(workspace_dict.get("count", 0))
+
+    to_store = {
+        "format": _JSON_FORMAT_ID,
+        "version": _JSON_FORMAT_VERSION,
+        "metadata": {"count": count},
+    }
+    for section_name in _JSON_V2_SECTIONS:
+        to_store[section_name] = _encode_workspace_section(
+            workspace_dict.get(section_name, {}),
+            section_name,
+        )
+
+    payload_text = json.dumps(to_store, indent=2, allow_nan=False)
+    _atomic_write_text(path_str, payload_text)
+
 
 def load_workspace_json(filepath):
-    """Load workspace from JSON file."""
-    if not os.path.exists(filepath):
-        raise FileNotFoundError(f"Workspace file not found: {filepath}")
+    """Load workspace from JSON file (supports v2.0 and legacy v1.0)."""
+    path_str = os.fspath(filepath)
+    if not path_str:
+        raise ValueError("Workspace file path must not be empty")
+    if not os.path.exists(path_str):
+        raise FileNotFoundError(f"Workspace file not found: {path_str}")
 
-    with open(filepath, "r", encoding="utf-8") as f:
+    with open(path_str, "r", encoding="utf-8") as f:
         raw = json.load(f)
 
-    environment = raw.get("environment", {})
-    for k in environment:
-        if environment[k] == "True": environment[k] = True
-        if environment[k] == "False": environment[k] = False
+    if not isinstance(raw, dict):
+        raise ValueError("Malformed workspace JSON: top-level value must be an object")
 
-    workspace = {
-        "count": raw.get("count", 0),
-        "environment": environment,
-        "history": raw.get("history", {}),
-        "data": _deserialize_data_json(raw.get("data", {})),
-        "result": raw.get("result", {}),
-        "timestamp": raw.get("timestamp", {})
-    }
+    if "format" in raw:
+        format_id = raw["format"]
+        if not isinstance(format_id, str):
+            raise ValueError("Invalid workspace format identifier")
+        if format_id == _JSON_FORMAT_ID:
+            if "version" not in raw:
+                raise ValueError("Malformed workspace JSON: missing required fields: version")
+            doc_version = raw["version"]
+            if doc_version != _JSON_FORMAT_VERSION:
+                raise ValueError("Unsupported workspace format version: %r" % (doc_version,))
+            return _load_workspace_json_v2(raw)
+        if format_id.startswith("SiPy-Workspace-"):
+            raise ValueError("Unsupported workspace format version: %s" % format_id)
+        raise ValueError("Invalid workspace format identifier: %s" % format_id)
 
-    return workspace
+    if "version" not in raw:
+        raise ValueError("Malformed workspace JSON: missing format and version identifiers")
+
+    legacy_version = raw["version"]
+    if legacy_version == _LEGACY_JSON_VERSION:
+        return _load_workspace_json_v1(raw)
+    raise ValueError("Unsupported workspace version: %r" % (legacy_version,))
 
 # -----------------------------
 # INI Save / Load
