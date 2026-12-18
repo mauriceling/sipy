@@ -23,6 +23,7 @@ import base64
 import binascii
 import configparser
 import datetime
+import io
 import json
 import math
 import os
@@ -706,46 +707,25 @@ def load_workspace_json(filepath):
 # -----------------------------
 # INI Save / Load
 # -----------------------------
-def save_workspace_ini(filepath, workspace_dict):
-    config = configparser.ConfigParser()
-
-    # Metadata
-    config["meta"] = {
-        "version": version,
-        "count": str(workspace_dict.get("count", 0))
-    }
-
-    # Environment, history, result, timestamp — all strings
-    config["environment"] = {k: str(v) for k, v in workspace_dict.get("environment", {}).items()}
-    config["history"] = {k: str(v) for k, v in workspace_dict.get("history", {}).items()}
-    config["result"] = {k: str(v) for k, v in workspace_dict.get("result", {}).items()}
-    config["timestamp"] = {k: str(v) for k, v in workspace_dict.get("timestamp", {}).items()}
-
-    # Data (Series + DataFrames → tagged JSON)
-    config["data"] = {}
-    for k, v in workspace_dict.get("data", {}).items():
-        if isinstance(v, pd.Series):
-            payload = {"__type__": "series", "data": v.to_dict()}
-        elif isinstance(v, pd.DataFrame):
-            payload = {"__type__": "dataframe", "data": v.to_dict(orient="split")}
-        else:
-            payload = {"__type__": "raw", "data": v}
-        config["data"][k] = json.dumps(payload)
-
-    # Write to disk
-    with open(filepath, "w", encoding="utf-8") as f:
-        config.write(f)
+def _new_ini_parser():
+    parser = configparser.ConfigParser(interpolation=None, strict=True)
+    parser.optionxform = str
+    return parser
 
 
-def load_workspace_ini(filepath):
-    if not os.path.exists(filepath):
-        raise FileNotFoundError(f"Workspace file not found: {filepath}")
+def _load_workspace_ini_v1(parser):
+    required_sections = ("meta",) + _JSON_V2_SECTIONS
+    missing = [section for section in required_sections if section not in parser]
+    if missing:
+        raise ValueError("Malformed legacy workspace INI: missing sections: %s" % ", ".join(missing))
 
-    config = configparser.ConfigParser()
-    config.read(filepath, encoding="utf-8")
+    count_text = parser["meta"].get("count", "0")
+    if not re.fullmatch(r"[+-]?\d+", count_text):
+        raise ValueError("Malformed legacy workspace INI count")
+    count = int(count_text)
 
     data = {}
-    for k, v in config["data"].items():
+    for k, v in parser["data"].items():
         try:
             payload = json.loads(v)
             t = payload.get("__type__")
@@ -758,19 +738,116 @@ def load_workspace_ini(filepath):
         except Exception:
             data[k] = v  # fallback: keep raw string
 
-    environment = dict(config["environment"])
+    environment = dict(parser["environment"])
     for k in environment:
-        if environment[k] == "True": environment[k] = True
-        if environment[k] == "False": environment[k] = False
+        if environment[k] == "True":
+            environment[k] = True
+        if environment[k] == "False":
+            environment[k] = False
 
     return {
-        "count": int(config["meta"].get("count", 0)),
+        "count": count,
         "environment": environment,
-        "history": dict(config["history"]),
-        "result": dict(config["result"]),
-        "timestamp": dict(config["timestamp"]),
-        "data": data
+        "history": dict(parser["history"]),
+        "result": dict(parser["result"]),
+        "timestamp": dict(parser["timestamp"]),
+        "data": data,
     }
+
+
+def _load_workspace_ini_v2(parser):
+    missing_sections = [section for section in _JSON_V2_SECTIONS if section not in parser]
+    if missing_sections:
+        raise ValueError("Malformed workspace INI: missing sections: %s" % ", ".join(missing_sections))
+
+    meta = parser["meta"]
+    if "count" not in meta:
+        raise ValueError("Malformed workspace INI: missing metadata count")
+    count_text = meta["count"]
+    if not re.fullmatch(r"[+-]?\d+", count_text):
+        raise ValueError("Malformed workspace INI: metadata count must be an integer")
+    count = int(count_text)
+
+    workspace = {"count": count}
+    for section_name in _JSON_V2_SECTIONS:
+        section = parser[section_name]
+        if "payload" not in section:
+            raise ValueError("Malformed workspace INI: missing payload in [%s]" % section_name)
+        payload_obj = json.loads(section["payload"])
+        workspace[section_name] = _decode_workspace_section(payload_obj, section_name)
+    return workspace
+
+
+def save_workspace_ini(filepath, workspace_dict):
+    """Save workspace to INI v2.0 file using atomic replacement."""
+    if not isinstance(workspace_dict, dict):
+        raise TypeError("Workspace payload must be a dictionary")
+
+    path_str = os.fspath(filepath)
+    if not path_str:
+        raise ValueError("Workspace file path must not be empty")
+    count = _validate_workspace_count(workspace_dict.get("count", 0))
+
+    config = _new_ini_parser()
+    config["meta"] = {
+        "format": _JSON_FORMAT_ID,
+        "version": _JSON_FORMAT_VERSION,
+        "count": str(count),
+    }
+
+    for section_name in _JSON_V2_SECTIONS:
+        encoded_section = _encode_workspace_section(
+            workspace_dict.get(section_name, {}),
+            section_name,
+        )
+        config[section_name] = {
+            "payload": json.dumps(encoded_section, allow_nan=False),
+        }
+
+    buffer = io.StringIO()
+    config.write(buffer)
+    _atomic_write_text(path_str, buffer.getvalue())
+
+
+def load_workspace_ini(filepath):
+    """Load workspace from INI file (supports v2.0 and legacy v1.0)."""
+    path_str = os.fspath(filepath)
+    if not path_str:
+        raise ValueError("Workspace file path must not be empty")
+    if not os.path.exists(path_str):
+        raise FileNotFoundError(f"Workspace file not found: {path_str}")
+
+    parser = _new_ini_parser()
+    try:
+        with open(path_str, "r", encoding="utf-8") as f:
+            parser.read_file(f, source=path_str)
+    except configparser.Error as exc:
+        raise ValueError(f"Malformed workspace INI: {exc}") from exc
+
+    if "meta" not in parser:
+        raise ValueError("Malformed workspace INI: missing [meta] section")
+
+    meta = parser["meta"]
+    if "format" in meta:
+        format_id = meta["format"]
+        if format_id == _JSON_FORMAT_ID:
+            if "version" not in meta:
+                raise ValueError("Malformed workspace INI: missing version in [meta]")
+            doc_version = meta["version"]
+            if doc_version != _JSON_FORMAT_VERSION:
+                raise ValueError("Unsupported workspace format version: %r" % (doc_version,))
+            return _load_workspace_ini_v2(parser)
+        if format_id.startswith("SiPy-Workspace-"):
+            raise ValueError("Unsupported workspace format version: %s" % format_id)
+        raise ValueError("Invalid workspace format identifier: %s" % format_id)
+
+    if "version" not in meta:
+        raise ValueError("Malformed workspace INI: missing format and version in [meta]")
+
+    legacy_version = meta["version"]
+    if legacy_version == _LEGACY_JSON_VERSION:
+        return _load_workspace_ini_v1(parser)
+    raise ValueError("Unsupported workspace version: %r" % (legacy_version,))
 
 def _encode_timezone(tz):
     if tz is None:

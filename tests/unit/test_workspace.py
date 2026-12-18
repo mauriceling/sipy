@@ -1,4 +1,5 @@
 import base64
+import configparser
 import datetime
 import json
 import math
@@ -1316,6 +1317,347 @@ def test_json_save_does_not_mutate_nested_workspace_objects(tmp_path):
     }
 
     save_workspace_json(str(filepath), payload)
+
+    assert payload["count"] == 2
+    assert payload["environment"] == {"timing": False}
+    assert payload["data"]["nested"] == {"inner": [1, 2]}
+    np.testing.assert_array_equal(payload["data"]["arr"], np.array([1, 2, 3], dtype=np.int64))
+
+
+def test_ini_v2_schema_header_and_complete_workspace_round_trip(tmp_path):
+    filepath = tmp_path / "v2_complete.SEnvI"
+    payload = {
+        "count": 12,
+        "environment": {"timing": True, "MixedCase": "100% literal", "prompt": ">>>"},
+        "history": {"1": "let x be float 3.14", "2": "line1\nline2"},
+        "data": {
+            "none_val": None,
+            "bool_val": True,
+            "int_val": -42,
+            "float_val": 3.14,
+            "str_val": "50% complete\nnext line",
+            "list_val": [1, "two", [3, 4]],
+            "tuple_val": ("a", 2, False),
+            "dict_val": {"nested": [1, 2], 7: "int_key", 2.5: "float_key", ("k", 1): "tuple_key"},
+        },
+        "result": {"1": 3.14, "2": ["ok", {"count": 1}]},
+        "timestamp": {"1": "100.5;2026-12-18 19:00:00"},
+    }
+
+    save_workspace_ini(str(filepath), payload)
+
+    parser = configparser.ConfigParser(interpolation=None, strict=True)
+    parser.optionxform = str
+    parser.read(str(filepath), encoding="utf-8")
+
+    assert list(parser.sections()) == ["meta", "environment", "history", "data", "result", "timestamp"]
+    assert parser["meta"]["format"] == "SiPy-Workspace-2.0"
+    assert parser["meta"]["version"] == "2.0"
+    assert parser["meta"]["count"] == "12"
+    for section_name in ("environment", "history", "data", "result", "timestamp"):
+        assert "payload" in parser[section_name]
+        assert isinstance(json.loads(parser[section_name]["payload"]), dict)
+
+    loaded = load_workspace_ini(str(filepath))
+    assert loaded == payload
+    assert isinstance(loaded["data"]["tuple_val"], tuple)
+    assert set(type(key) for key in loaded["data"]["dict_val"]) >= {str, int, float, tuple}
+
+
+def test_ini_v2_numpy_scalars_and_arrays_round_trip(tmp_path):
+    filepath = tmp_path / "v2_numpy.SEnvI"
+    payload = {
+        "count": 5,
+        "environment": {},
+        "history": {},
+        "data": {
+            "i16": np.int16(-17),
+            "i64": np.int64(9001),
+            "f32": np.float32(1.25),
+            "f64": np.float64(-3.5),
+            "b": np.bool_(True),
+            "vec": np.array([10, 20, 30], dtype=np.int32),
+            "mat": np.array([[True, False], [False, True]], dtype=np.bool_),
+            "cube": np.zeros((2, 2, 2), dtype=np.float32),
+            "empty": np.empty((0, 3), dtype=np.float64),
+        },
+        "result": {},
+        "timestamp": {},
+    }
+
+    save_workspace_ini(str(filepath), payload)
+    loaded = load_workspace_ini(str(filepath))
+
+    for key in ("i16", "i64", "f32", "f64", "b"):
+        assert type(loaded["data"][key]) is type(payload["data"][key])
+        assert loaded["data"][key].dtype == payload["data"][key].dtype
+        assert loaded["data"][key] == payload["data"][key]
+
+    for key in ("vec", "mat", "cube", "empty"):
+        np.testing.assert_array_equal(loaded["data"][key], payload["data"][key])
+        assert loaded["data"][key].dtype == payload["data"][key].dtype
+        assert loaded["data"][key].shape == payload["data"][key].shape
+
+
+def test_ini_v2_pandas_objects_datetimes_and_timezones_round_trip(tmp_path):
+    filepath = tmp_path / "v2_pandas.SEnvI"
+    singapore = ZoneInfo("Asia/Singapore")
+    fixed = datetime.timezone(datetime.timedelta(hours=8), name="SGT")
+    named_index = pd.Index([10, 20, 30], name="sample_id")
+    multi_index = pd.MultiIndex.from_arrays([["A", "A", None], [1, None, 3]], names=["grp", "step"])
+    dt_index = pd.DatetimeIndex(
+        [pd.Timestamp("2026-01-02 03:04:05.123456789", tz=singapore), pd.NaT],
+        dtype=pd.DatetimeTZDtype(unit="ns", tz=singapore),
+        name="events",
+    )
+    series = pd.Series(
+        [pd.Timestamp("2026-01-02 03:04:05.123456789", tz=singapore), pd.NaT],
+        index=pd.Index(["first", "second"], name="obs"),
+        dtype=pd.DatetimeTZDtype(unit="ns", tz=singapore),
+        name="observed_at",
+    )
+    frame = pd.DataFrame(
+        {
+            "nullable_int": pd.Series([1, pd.NA], dtype="Int64"),
+            "nullable_bool": pd.Series([True, pd.NA], dtype="boolean"),
+            "category": pd.Series(pd.Categorical(["low", "high"], categories=["low", "high"], ordered=True)),
+            "naive_ms": pd.Series([pd.Timestamp("2026-01-02 03:04:05.123").as_unit("ms"), pd.NaT], dtype="datetime64[ms]"),
+            "tz_fixed": pd.Series(
+                [pd.Timestamp("2026-01-02 03:04:05.123456", tz=fixed).as_unit("us"), pd.NaT],
+                dtype=pd.DatetimeTZDtype(unit="us", tz=fixed),
+            ),
+        },
+        index=pd.Index(["r1", "r2"], name="row"),
+    )
+    frame.columns.name = "field"
+
+    payload = {
+        "count": 6,
+        "environment": {"timing": False},
+        "history": {"1": "load"},
+        "data": {
+            "named_index": named_index,
+            "multi_index": multi_index,
+            "dt_index": dt_index,
+            "series": series,
+            "frame": frame,
+        },
+        "result": {"1": series},
+        "timestamp": {"1": "1;2026-12-18"},
+    }
+
+    save_workspace_ini(str(filepath), payload)
+    loaded = load_workspace_ini(str(filepath))
+
+    pd.testing.assert_index_equal(loaded["data"]["named_index"], named_index, exact=True)
+    pd.testing.assert_index_equal(loaded["data"]["multi_index"], multi_index, exact=True)
+    pd.testing.assert_index_equal(loaded["data"]["dt_index"], dt_index, exact=True)
+    pd.testing.assert_series_equal(loaded["data"]["series"], series)
+    pd.testing.assert_series_equal(loaded["result"]["1"], series)
+    pd.testing.assert_frame_equal(loaded["data"]["frame"], frame)
+    assert list(loaded["data"]["frame"].columns) == ["nullable_int", "nullable_bool", "category", "naive_ms", "tz_fixed"]
+
+
+def test_ini_v2_special_values_use_strict_json(tmp_path):
+    filepath = tmp_path / "v2_special.SEnvI"
+    payload = {
+        "count": 1,
+        "environment": {},
+        "history": {},
+        "data": {
+            "none_val": None,
+            "nan_val": float("nan"),
+            "pos_inf": float("inf"),
+            "neg_inf": float("-inf"),
+            "pd_na": pd.NA,
+            "pd_nat": pd.NaT,
+        },
+        "result": {"1": [float("nan"), None, pd.NA]},
+        "timestamp": {},
+    }
+
+    save_workspace_ini(str(filepath), payload)
+
+    parser = configparser.ConfigParser(interpolation=None, strict=True)
+    parser.optionxform = str
+    parser.read(str(filepath), encoding="utf-8")
+
+    def reject_constant(token):
+        raise ValueError(f"Non-standard JSON constant found: {token}")
+
+    for section_name in ("environment", "history", "data", "result", "timestamp"):
+        json.loads(parser[section_name]["payload"], parse_constant=reject_constant)
+
+    loaded = load_workspace_ini(str(filepath))
+    assert loaded["data"]["none_val"] is None
+    assert math.isnan(loaded["data"]["nan_val"])
+    assert loaded["data"]["pos_inf"] == float("inf")
+    assert loaded["data"]["neg_inf"] == float("-inf")
+    assert loaded["data"]["pd_na"] is pd.NA
+    assert loaded["data"]["pd_nat"] is pd.NaT
+    assert math.isnan(loaded["result"]["1"][0])
+    assert loaded["result"]["1"][1] is None
+    assert loaded["result"]["1"][2] is pd.NA
+
+
+def test_ini_legacy_v1_load_and_resave_as_v2(tmp_path):
+    legacy_path = tmp_path / "legacy_v1.SEnvI"
+    upgraded_path = tmp_path / "upgraded_v2.SEnvI"
+    frame = pd.DataFrame({"x": [1.5, 2.5], "y": ["a", "b"]}, index=[0, 1])
+    series = pd.Series([10, 20], index=["p", "q"])
+
+    legacy_config = configparser.ConfigParser()
+    legacy_config["meta"] = {"version": "SiPy-Workspace-1.0", "count": "5"}
+    legacy_config["environment"] = {"timing": "True", "separator": ",", "plugin_suppress": "False"}
+    legacy_config["history"] = {"1": "let x be list 1,2"}
+    legacy_config["result"] = {"1": "done"}
+    legacy_config["timestamp"] = {"1": "123;2026-01-01"}
+    legacy_config["data"] = {
+        "frame": json.dumps({"__type__": "dataframe", "data": frame.to_dict(orient="split")}),
+        "series": json.dumps({"__type__": "series", "data": series.to_dict()}),
+        "raw_list": json.dumps({"__type__": "raw", "data": [1, 2, 3]}),
+    }
+    with open(legacy_path, "w", encoding="utf-8") as f:
+        legacy_config.write(f)
+    legacy_text = legacy_path.read_text(encoding="utf-8")
+
+    loaded = load_workspace_ini(str(legacy_path))
+
+    assert legacy_path.read_text(encoding="utf-8") == legacy_text
+    assert loaded["count"] == 5
+    assert loaded["environment"] == {"timing": True, "separator": ",", "plugin_suppress": False}
+    assert loaded["history"] == {"1": "let x be list 1,2"}
+    assert loaded["result"] == {"1": "done"}
+    assert loaded["timestamp"] == {"1": "123;2026-01-01"}
+    pd.testing.assert_frame_equal(loaded["data"]["frame"], frame)
+    pd.testing.assert_series_equal(loaded["data"]["series"], series, check_names=False)
+    assert loaded["data"]["raw_list"] == [1, 2, 3]
+
+    save_workspace_ini(str(upgraded_path), loaded)
+
+    upgraded_parser = configparser.ConfigParser(interpolation=None, strict=True)
+    upgraded_parser.optionxform = str
+    upgraded_parser.read(str(upgraded_path), encoding="utf-8")
+    assert upgraded_parser["meta"]["format"] == "SiPy-Workspace-2.0"
+    assert upgraded_parser["meta"]["version"] == "2.0"
+
+    reloaded = load_workspace_ini(str(upgraded_path))
+    assert reloaded["count"] == 5
+    assert reloaded["environment"] == loaded["environment"]
+    pd.testing.assert_frame_equal(reloaded["data"]["frame"], loaded["data"]["frame"])
+    pd.testing.assert_series_equal(reloaded["data"]["series"], loaded["data"]["series"])
+    assert reloaded["data"]["raw_list"] == [1, 2, 3]
+
+
+@pytest.mark.parametrize(
+    ("content", "match"),
+    [
+        ("not-an-ini-header\n", "Malformed workspace INI"),
+        ("[environment]\npayload = {}\n", "missing \\[meta\\] section"),
+        ("[meta]\ncount = 0\n", "missing format and version"),
+        ("[meta]\nformat = Other-Format-1.0\nversion = 1.0\ncount = 0\n", "Invalid workspace format"),
+        ("[meta]\nformat = SiPy-Workspace-3.0\nversion = 3.0\ncount = 0\n", "Unsupported workspace format version"),
+        ("[meta]\nformat = SiPy-Workspace-2.0\ncount = 0\n", "missing version"),
+        ("[meta]\nformat = SiPy-Workspace-2.0\nversion = 3.0\ncount = 0\n", "Unsupported workspace format version"),
+        ("[meta]\nversion = SiPy-Workspace-3.0\ncount = 0\n", "Unsupported workspace version"),
+        (
+            "[meta]\nformat = SiPy-Workspace-2.0\nversion = 2.0\ncount = 0\n\n[environment]\npayload = {}\n",
+            "missing sections",
+        ),
+        (
+            "[meta]\nformat = SiPy-Workspace-2.0\nversion = 2.0\n\n"
+            "[environment]\npayload = {}\n[history]\npayload = {}\n[data]\npayload = {}\n"
+            "[result]\npayload = {}\n[timestamp]\npayload = {}\n",
+            "missing metadata count",
+        ),
+        (
+            "[meta]\nformat = SiPy-Workspace-2.0\nversion = 2.0\ncount = True\n\n"
+            "[environment]\npayload = {}\n[history]\npayload = {}\n[data]\npayload = {}\n"
+            "[result]\npayload = {}\n[timestamp]\npayload = {}\n",
+            "must be an integer",
+        ),
+        (
+            "[meta]\nformat = SiPy-Workspace-2.0\nversion = 2.0\ncount = 0\n\n"
+            "[environment]\npayload = {}\n[history]\npayload = {}\n[data]\nother = {}\n"
+            "[result]\npayload = {}\n[timestamp]\npayload = {}\n",
+            "missing payload",
+        ),
+        (
+            "[meta]\nformat = SiPy-Workspace-2.0\nversion = 2.0\ncount = 0\n\n"
+            "[environment]\npayload = {}\n[history]\npayload = {}\n[data]\npayload = {not-json\n"
+            "[result]\npayload = {}\n[timestamp]\npayload = {}\n",
+            None,
+        ),
+        (
+            "[meta]\nformat = SiPy-Workspace-2.0\nversion = 2.0\ncount = 0\n\n"
+            "[environment]\npayload = {}\n[history]\npayload = {}\n"
+            '[data]\npayload = {"bad": {"__sipy_type__": "unknown_tag"}}\n'
+            "[result]\npayload = {}\n[timestamp]\npayload = {}\n",
+            "Unsupported typed representation",
+        ),
+        (
+            "[meta]\nformat = SiPy-Workspace-2.0\nversion = 2.0\ncount = 0\n\n"
+            "[environment]\npayload = {}\n[history]\npayload = {}\n"
+            '[data]\npayload = {"arr": {"__sipy_type__": "numpy_array", "dtype": "<i4", "shape": [-1], "data": ""}}\n'
+            "[result]\npayload = {}\n[timestamp]\npayload = {}\n",
+            "negative",
+        ),
+    ],
+)
+def test_ini_load_rejects_malformed_and_unsupported_documents(tmp_path, content, match):
+    filepath = tmp_path / "invalid.SEnvI"
+    filepath.write_text(content, encoding="utf-8")
+
+    with pytest.raises(ValueError, match=match):
+        load_workspace_ini(str(filepath))
+
+
+def test_ini_save_rejects_unsupported_object_and_preserves_existing_file(tmp_path, workspace_payload, monkeypatch):
+    filepath = tmp_path / "workspace.SEnvI"
+    save_workspace_ini(str(filepath), workspace_payload)
+    original_bytes = filepath.read_bytes()
+
+    with pytest.raises(TypeError, match="Unsupported workspace value type"):
+        save_workspace_ini(str(filepath), {"count": 99, "data": {"bad": object()}})
+
+    assert filepath.read_bytes() == original_bytes
+    assert list(tmp_path.iterdir()) == [filepath]
+
+    def fail_replace(src, dst):
+        raise PermissionError("Simulated permission error")
+
+    monkeypatch.setattr("libsipy.workspace.os.replace", fail_replace)
+    with pytest.raises(PermissionError, match="Simulated permission error"):
+        save_workspace_ini(str(filepath), {"count": 99, "data": {"x": 1}})
+
+    assert filepath.read_bytes() == original_bytes
+    assert list(tmp_path.iterdir()) == [filepath]
+
+
+def test_ini_save_rejects_missing_directory_and_directory_target(tmp_path, workspace_payload):
+    missing_dir_target = tmp_path / "nonexistent_dir" / "workspace.SEnvI"
+    with pytest.raises(FileNotFoundError):
+        save_workspace_ini(str(missing_dir_target), workspace_payload)
+
+    with pytest.raises(IsADirectoryError):
+        save_workspace_ini(str(tmp_path), workspace_payload)
+
+
+def test_ini_save_does_not_mutate_nested_workspace_objects(tmp_path):
+    filepath = tmp_path / "immutability.SEnvI"
+    nested_list = [1, 2]
+    nested_dict = {"inner": nested_list}
+    array = np.array([1, 2, 3], dtype=np.int64)
+    payload = {
+        "count": 2,
+        "environment": {"timing": False},
+        "history": {"1": "cmd"},
+        "data": {"arr": array, "nested": nested_dict},
+        "result": {"1": "ok"},
+        "timestamp": {"1": "1;2026"},
+    }
+
+    save_workspace_ini(str(filepath), payload)
 
     assert payload["count"] == 2
     assert payload["environment"] == {"timing": False}
