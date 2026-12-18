@@ -1,7 +1,13 @@
+import datetime
+import math
+
+import numpy as np
 import pandas as pd
 import pytest
 
 from libsipy.workspace import (
+    _decode_typed,
+    _encode_typed,
     load_workspace_ini,
     load_workspace_json,
     save_workspace_ini,
@@ -190,3 +196,208 @@ def test_ini_malformed_payload_falls_back_to_raw_string(tmp_path):
     loaded = load_workspace_ini(str(filepath))
 
     assert loaded["data"] == {"broken": "not-json"}
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        None,
+        True,
+        False,
+        42,
+        -7,
+        3.25,
+        "text",
+        [1, "two", None, [3, 4]],
+        ("tuple", 5, False),
+        {"nested": [1, {("tuple", 2): "value"}], "number": 3},
+    ],
+)
+def test_typed_native_round_trip(value):
+    encoded = _encode_typed(value)
+
+    assert isinstance(encoded, dict)
+    assert _decode_typed(encoded) == value
+
+
+def test_typed_nested_dictionary_preserves_supported_non_string_keys():
+    value = {
+        7: "integer",
+        2.5: "float",
+        ("group", 1): ["tuple", "key"],
+    }
+
+    decoded = _decode_typed(_encode_typed(value))
+
+    assert decoded == value
+    assert set(type(key) for key in decoded) >= {int, float, tuple}
+
+
+@pytest.mark.parametrize(
+    ("value", "nan", "positive_infinity", "negative_infinity"),
+    [
+        (float("nan"), True, False, False),
+        (float("inf"), False, True, False),
+        (float("-inf"), False, False, True),
+    ],
+)
+def test_typed_special_float_round_trip(value, nan, positive_infinity, negative_infinity):
+    decoded = _decode_typed(_encode_typed(value))
+
+    if nan:
+        assert math.isnan(decoded)
+    elif positive_infinity:
+        assert decoded == float("inf")
+    elif negative_infinity:
+        assert decoded == float("-inf")
+
+
+def test_typed_numpy_scalars_preserve_types_and_dtypes():
+    values = [np.int16(-12), np.int64(42), np.float32(1.25), np.float64(-3.5), np.bool_(True)]
+
+    for value in values:
+        decoded = _decode_typed(_encode_typed(value))
+        assert type(decoded) is type(value)
+        assert decoded.dtype == value.dtype
+        assert decoded == value
+
+
+@pytest.mark.parametrize(
+    "array",
+    [
+        np.array([1, 2, 3], dtype=np.int16),
+        np.array([[True, False], [False, True]], dtype=np.bool_),
+        np.zeros((2, 2, 2), dtype=np.float32),
+        np.empty((0, 3), dtype=np.float64),
+    ],
+)
+def test_typed_numpy_arrays_preserve_shape_dtype_and_values(array):
+    decoded = _decode_typed(_encode_typed(array))
+
+    np.testing.assert_array_equal(decoded, array)
+    assert decoded.dtype == array.dtype
+    assert decoded.shape == array.shape
+
+
+def test_typed_series_preserves_values_dtype_index_name_and_series_name():
+    series = pd.Series(
+        [1, 2, pd.NA],
+        index=pd.Index(["left", "middle", "right"], name="row"),
+        name="nullable_int",
+        dtype="Int64",
+    )
+
+    decoded = _decode_typed(_encode_typed(series))
+
+    pd.testing.assert_series_equal(decoded, series)
+
+
+def test_typed_series_preserves_datetime_and_missing_values():
+    series = pd.Series(
+        [pd.Timestamp("2026-01-02 03:04:05"), pd.NaT],
+        index=pd.Index([10, 20], name="row"),
+        name="observed_at",
+    )
+
+    decoded = _decode_typed(_encode_typed(series))
+
+    pd.testing.assert_series_equal(decoded, series)
+
+
+def test_typed_series_preserves_category_dtype():
+    dtype = pd.CategoricalDtype(categories=["low", "high"], ordered=True)
+    series = pd.Series(pd.Categorical(["low", "high", "low"], dtype=dtype), name="level")
+
+    decoded = _decode_typed(_encode_typed(series))
+
+    pd.testing.assert_series_equal(decoded, series)
+
+
+def test_typed_dataframe_preserves_mixed_values_index_columns_and_dtypes():
+    frame = pd.DataFrame(
+        {
+            "count": pd.Series([1, 2], dtype="int64"),
+            "flag": pd.Series([True, False], dtype="bool"),
+            "label": pd.Series(["A", "B"], dtype="object"),
+            "observed": pd.to_datetime(["2026-01-01", "2026-01-02"]),
+        },
+        index=pd.Index([10, 20], name="row"),
+    )
+    frame.columns.name = "field"
+
+    decoded = _decode_typed(_encode_typed(frame))
+
+    pd.testing.assert_frame_equal(decoded, frame)
+
+
+def test_typed_named_index_round_trip():
+    index = pd.Index([1, 3, 5], name="sample")
+
+    decoded = _decode_typed(_encode_typed(index))
+
+    pd.testing.assert_index_equal(decoded, index)
+
+
+def test_typed_datetime_index_round_trip():
+    index = pd.DatetimeIndex(["2026-01-01", "2026-01-03"], name="date")
+
+    decoded = _decode_typed(_encode_typed(index))
+
+    pd.testing.assert_index_equal(decoded, index)
+
+
+def test_typed_multiindex_round_trip():
+    index = pd.MultiIndex.from_tuples(
+        [("A", 1), ("A", 2), ("B", 1)],
+        names=["group", "period"],
+    )
+
+    decoded = _decode_typed(_encode_typed(index))
+
+    pd.testing.assert_index_equal(decoded, index)
+
+
+def test_typed_missing_values_preserve_distinctions():
+    values = [pd.NA, pd.NaT, float("nan"), float("inf"), float("-inf")]
+
+    decoded = [_decode_typed(_encode_typed(value)) for value in values]
+
+    assert decoded[0] is pd.NA
+    assert decoded[1] is pd.NaT
+    assert math.isnan(decoded[2])
+    assert decoded[3] == float("inf")
+    assert decoded[4] == float("-inf")
+
+
+def test_typed_datetime_native_types_round_trip():
+    values = [
+        datetime.datetime(2026, 1, 2, 3, 4, 5),
+        datetime.date(2026, 1, 2),
+        datetime.timedelta(days=2, seconds=3, microseconds=4),
+        pd.Timestamp("2026-01-02T03:04:05"),
+    ]
+
+    for value in values:
+        assert _decode_typed(_encode_typed(value)) == value
+
+
+def test_typed_unsupported_object_has_informative_error():
+    with pytest.raises(TypeError, match="Unsupported workspace value type"):
+        _encode_typed(object())
+
+
+@pytest.mark.parametrize(
+    "encoded",
+    [
+        {},
+        {"__sipy_type__": "unknown"},
+        {"__sipy_type__": "bool", "value": "yes"},
+        {"__sipy_type__": "int", "value": "not-an-int"},
+        {"__sipy_type__": "float", "value": "not-a-hex"},
+        {"__sipy_type__": "list", "items": "not-a-list"},
+        {"__sipy_type__": "numpy_array", "dtype": "object", "shape": [1], "data": ""},
+    ],
+)
+def test_typed_malformed_representations_raise_value_error(encoded):
+    with pytest.raises(ValueError):
+        _decode_typed(encoded)
