@@ -719,6 +719,20 @@ def test_zoneinfo_ambiguous_datetime_and_timestamp_round_trip():
         assert decoded.nanosecond == 789
 
 
+def test_zoneinfo_nonexistent_pandas_timestamp_is_rejected():
+    encoded = {
+        "__sipy_type__": "pandas_timestamp",
+        "value": "2026-03-08T02:30:00.123456789",
+        "unit": "ns",
+        "timezone": {"kind": "zoneinfo", "key": "America/New_York"},
+        "fold": 0,
+        "offset_seconds": None,
+    }
+
+    with pytest.raises(ValueError, match="Malformed Pandas Timestamp"):
+        _decode_typed(encoded)
+
+
 def test_datetime_series_naive_and_tz_aware_round_trip():
     singapore = ZoneInfo("Asia/Singapore")
     fixed = datetime.timezone(datetime.timedelta(hours=8), name="SGT")

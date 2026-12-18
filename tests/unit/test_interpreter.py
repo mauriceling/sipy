@@ -215,7 +215,8 @@ def test_command_processor_exception_is_swallowed_and_state_does_not_progress(sh
     assert shell.count == 1
 
     output = capsys.readouterr().out
-    assert "raise effect" in output
+    assert "sipy.py" in output
+    assert "self.command_processor" in output
 
 
 def test_format_exception_info_reports_exception_class_arguments_and_traceback():

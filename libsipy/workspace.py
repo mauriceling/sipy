@@ -523,9 +523,9 @@ def _deserialize_data_json(data_dict):
         if not isinstance(obj, dict) or "__type__" not in obj or "value" not in obj:
             raise ValueError(f"Malformed legacy data entry for {name}")
         if obj["__type__"] == "DataFrame":
-            deserialized[name] = pd.read_json(obj["value"], orient="split")
+            deserialized[name] = pd.read_json(io.StringIO(obj["value"]), orient="split")
         elif obj["__type__"] == "Series":
-            deserialized[name] = pd.read_json(obj["value"], orient="split", typ="series")
+            deserialized[name] = pd.read_json(io.StringIO(obj["value"]), orient="split", typ="series")
         else:
             raise ValueError(f"Unsupported type {obj['__type__']} for {name}")
     return deserialized
@@ -1111,13 +1111,32 @@ def _localize_pandas_timestamp(wall_value, tz, fold=0, offset_seconds=None):
     try:
         localized = wall_value.tz_localize(tz, ambiguous="raise")
     except Exception as exc:
-        if exc.__class__.__name__ != "AmbiguousTimeError":
-            raise ValueError("Malformed Pandas Timestamp timezone") from exc
         try:
             first = wall_value.tz_localize(tz, ambiguous=True)
             second = wall_value.tz_localize(tz, ambiguous=False)
-        except Exception as inner_exc:
-            raise ValueError("Malformed Pandas Timestamp timezone") from inner_exc
+        except Exception:
+            raise ValueError("Malformed Pandas Timestamp timezone") from exc
+
+        # Confirm ambiguity by checking that both candidates map back to the
+        # original wall time and have different UTC offsets. This handles
+        # Pandas versions that report ambiguous times as ValueError while
+        # keeping nonexistent times and other failures on the error path.
+        try:
+            first_wall = first.tz_convert("UTC").tz_convert(tz).tz_localize(None)
+            second_wall = second.tz_convert("UTC").tz_convert(tz).tz_localize(None)
+            first_offset = first.utcoffset()
+            second_offset = second.utcoffset()
+        except Exception:
+            raise ValueError("Malformed Pandas Timestamp timezone") from exc
+        if (
+            first_wall != wall_value
+            or second_wall != wall_value
+            or first_offset is None
+            or second_offset is None
+            or first_offset == second_offset
+        ):
+            raise ValueError("Malformed Pandas Timestamp timezone") from exc
+
         if offset_seconds is not None:
             for candidate in (first, second):
                 offset = candidate.utcoffset()
