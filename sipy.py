@@ -4479,32 +4479,47 @@ class SiPy_Shell(object):
         @param statement String: command-line statement
         @return: String containing results of command execution
         """
+        class CommandParseError(ValueError):
+            pass
+
         def tokenize(statement):
             result = []
-            in_quotes = False
+            quote = None
             current = []
             for char in statement:
-                if char == '"' or char == "'":
-                    in_quotes = not in_quotes
+                if quote is not None:
+                    if char == quote:
+                        quote = None
                     current.append(char)
-                elif char == ' ' and not in_quotes:
+                elif char in ('"', "'"):
+                    quote = char
+                    current.append(char)
+                elif char.isspace():
                     if current:
                         result.append(''.join(current))
                         current = []
                 else:
                     current.append(char)
+            if quote is not None:
+                raise CommandParseError("Unmatched %s quote in command" % quote)
             if current:
                 result.append(''.join(current))
             return result
+
+        def unquote(value):
+            if len(value) >= 2 and value[0] in ('"', "'") and value[-1] == value[0]:
+                return value[1:-1]
+            return value
+
         def dictionize(operand):
             op_list = []
             op_dict = {}
             for op in operand:
                 op = op.strip()
-                if "=" not in op: op_list.append(op)
+                if "=" not in op: op_list.append(unquote(op))
                 else:
-                    op = [x.strip() for x in op.split("=")]
-                    op_dict[op[0]] = op[1]
+                    key, value = op.split("=", 1)
+                    op_dict[key.strip()] = unquote(value.strip())
             return (op_list, op_dict)
         def special_statement(statement):
             statement = statement.strip()
@@ -4537,6 +4552,8 @@ class SiPy_Shell(object):
                 except UnboundLocalError: pass
             self.count = self.count + 1
             return retR
+        except CommandParseError as error:
+            print("Parsing error: %s" % error)
         except:
             error_message = list(self.formatExceptionInfo())
             for line in error_message:

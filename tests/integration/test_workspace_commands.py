@@ -110,6 +110,38 @@ def test_explicit_workspace_formats_work_through_interpreter(tmp_path, shell, wo
     assert "Format = %s" % workspace_format in ret
 
 
+@pytest.mark.parametrize("workspace_format, extension, quote", [
+    ("ini", ".SEnvI", '"'),
+    ("json", ".SEnvJ", "'"),
+])
+def test_workspace_save_and_load_paths_with_spaces_through_interpreter(
+    tmp_path, shell, workspace_format, extension, quote
+):
+    folder = tmp_path / "workspace folder"
+    folder.mkdir()
+    name = folder / "analysis results"
+    original = shell.data["frame"].copy()
+
+    ret = shell.interpret(
+        "environment save name=%s%s%s format=%s"
+        % (quote, name, quote, workspace_format)
+    )
+    filepath = folder / ("analysis results" + extension)
+    assert filepath.exists()
+    assert "saved as" in ret
+
+    shell.data = {"changed": pd.Series([99])}
+    ret = shell.interpret(
+        "environment load path=%s%s%s format=%s"
+        % (quote, filepath, quote, workspace_format)
+    )
+    assert "Environment loaded" in ret
+    pd.testing.assert_frame_equal(shell.data["frame"], original)
+    pd.testing.assert_series_equal(
+        shell.data["series"], pd.Series([7, 8], index=["a", "b"])
+    )
+
+
 def test_workspace_load_command_is_parsed_and_restores_data(tmp_path, monkeypatch, shell):
     monkeypatch.chdir(tmp_path)
     shell.interpret("environment save name=parsed format=json")

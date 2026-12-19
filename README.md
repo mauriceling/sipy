@@ -40,8 +40,17 @@ environment load path=analysis.SEnvI
 environment load path=analysis.SEnvJ format=json
 ```
 
-Use paths and names without spaces in these commands. The current command
-parser preserves quote characters in keyword values.
+Quote a path or name that contains spaces. Both single and double quotes are
+accepted, and the surrounding quotes are removed before the value reaches the
+command. Windows backslashes are preserved:
+
+```text
+environment save name="C:\My Documents\analysis" format=json
+environment load path='C:\My Documents\analysis.SEnvJ' format=json
+```
+
+Keyword values are split at their first `=`; any later `=` characters remain
+part of the value. Unquoted commands retain their existing syntax.
 
 To convert formats, load the source workspace and save it in the target
 format. Loading legacy version 1.0 JSON and INI workspaces is supported. Save

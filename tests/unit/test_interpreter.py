@@ -33,6 +33,11 @@ def test_basic_positional_and_keyword_parsing(shell):
     assert shell.count == 2
 
 
+def test_command_without_arguments(shell):
+    assert shell.interpret("demo") == "command-result"
+    shell.command_processor.assert_called_once_with("demo", [], {})
+
+
 def test_leading_trailing_and_repeated_whitespace(shell):
     ret = shell.interpret("   TEST   alpha    beta   key=value   ")
 
@@ -45,13 +50,13 @@ def test_leading_trailing_and_repeated_whitespace(shell):
     assert shell.history == {"1": "   TEST   alpha    beta   key=value   "}
 
 
-def test_quoted_arguments_are_preserved_including_quotes(shell):
+def test_quoted_arguments_are_unwrapped(shell):
     shell.interpret('demo "two words" \'three words\' formula="x y"')
 
     shell.command_processor.assert_called_once_with(
         "demo",
-        ['"two words"', "'three words'"],
-        {"formula": '"x y"'},
+        ["two words", "three words"],
+        {"formula": "x y"},
     )
 
 
@@ -60,7 +65,7 @@ def test_single_and_double_quoted_unspaced_arguments(shell):
 
     shell.command_processor.assert_called_once_with(
         "demo",
-        ["'single'", '"double"'],
+        ["single", "double"],
         {},
     )
 
@@ -85,13 +90,13 @@ def test_multiple_keyword_arguments(shell):
     )
 
 
-def test_keyword_value_with_additional_equals_discards_extra_segments(shell):
+def test_keyword_value_preserves_additional_equals(shell):
     shell.interpret("demo formula=a=b=c")
 
     shell.command_processor.assert_called_once_with(
         "demo",
         [],
-        {"formula": "a"},
+        {"formula": "a=b=c"},
     )
 
 
@@ -244,11 +249,33 @@ def test_history_result_and_counter_progress_across_successful_commands(shell):
     assert shell.count == 3
 
 
-def test_backslash_does_not_escape_a_quotation_mark(shell):
-    shell.interpret('demo a\\"b c')
+def test_windows_backslashes_are_preserved(shell):
+    shell.interpret(r'demo path=C:\Users\analyst\file.csv')
 
     shell.command_processor.assert_called_once_with(
         "demo",
-        ['a\\"b c'],
-        {},
+        [],
+        {"path": r"C:\Users\analyst\file.csv"},
     )
+
+
+@pytest.mark.parametrize("quote", ['"', "'"])
+def test_quoted_keyword_value_with_spaces_and_equals(shell, quote):
+    shell.interpret("demo formula=%sx = y%s" % (quote, quote))
+    shell.command_processor.assert_called_once_with("demo", [], {"formula": "x = y"})
+
+
+def test_empty_quoted_arguments_are_empty_strings(shell):
+    shell.interpret('demo "" empty=\'\'')
+    shell.command_processor.assert_called_once_with("demo", [""], {"empty": ""})
+
+
+@pytest.mark.parametrize("statement", ['demo value="unfinished', "demo value='unfinished"])
+def test_unmatched_quotes_report_error_without_dispatch_and_shell_recovers(shell, capsys, statement):
+    assert shell.interpret(statement) is None
+    shell.command_processor.assert_not_called()
+    assert shell.count == 1
+    assert "Parsing error: Unmatched" in capsys.readouterr().out
+
+    assert shell.interpret("demo recovered") == "command-result"
+    shell.command_processor.assert_called_once_with("demo", ["recovered"], {})
