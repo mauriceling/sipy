@@ -58,6 +58,12 @@ relevant assignment or implementation completion process. Keep task-specific
 instructions out of this project-wide document unless they establish a
 standing rule.
 
+Whenever an approved change creates, removes, or materially changes the
+responsibility of a maintained file or directory covered by `file_listing.md`,
+the responsible coding agent or technical architect must update
+`file_listing.md` in the same change. This applies to Codex, Colin, and all
+other agents working on SiPy.
+
 ## Development Workflow
 
 For substantial tasks:

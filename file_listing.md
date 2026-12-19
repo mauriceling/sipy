@@ -1,0 +1,162 @@
+# SiPy Repository File Guide
+
+This guide points to maintained files and directories that define SiPy's
+application, development workflow, tests, and project resources. It is a
+navigational guide, not a complete filesystem inventory.
+
+## Application entry points and utilities
+
+- `sipy.py` is the main application entry point. `SiPy_Shell` coordinates the
+  command interface, command dispatch, workspace state, CLI, GUI, and launch of
+  JupyterLab.
+- `sipy_info.py` holds release metadata and the application banner, copyright,
+  credits, and citation text used by the shell.
+- `sipy_pm.py` implements dynamic discovery, loading, execution, and unloading
+  of trusted local plugins that follow the plugin base class.
+- `installation.py` provides legacy Conda and pip environment creation,
+  snapshot, and update commands; it has not yet been redesigned around the
+  authoritative requirements declarations.
+- `get-pip.py` is a vendored upstream bootstrap script that can install pip in
+  an environment where it is missing; SiPy does not invoke it during normal
+  application startup.
+- `plugin_runner_sample.py` is a standalone example of the intended plugin
+  lifecycle. Check its calls against the current `PluginManager` API before
+  using it as executable guidance.
+- `sipy_CLI.bat` starts the application with the bundled Python runtime.
+- `sipy_jupyter.bat` launches SiPy's JupyterLab mode with the bundled Python
+  runtime.
+
+## Core library
+
+- `libsipy/__init__.py` imports the library modules and exposes them through the
+  `libsipy` package.
+- `libsipy/base.py` contains core descriptive and inferential statistical
+  functions, including tests, correlations, effect sizes, and distribution
+  fitting.
+- `libsipy/data_wrangler.py` implements table and sequence operations such as
+  column extraction, reshape, and merge.
+- `libsipy/execution_log.py` saves and reads execution logs and compares logged
+  system and package information.
+- `libsipy/interpreter.py` tokenizes command text, parses positional and
+  keyword arguments, and defines typed interpreter errors. `sipy.py` uses it
+  to prepare commands for dispatch.
+- `libsipy/julia_wrap.py` runs Julia analysis through an external Julia
+  process and converts results for SiPy.
+- `libsipy/plot.py` provides the Matplotlib and Seaborn plotting functions used
+  by SiPy commands.
+- `libsipy/r_wrap.py` runs statistical procedures through an external R
+  process and converts data between SiPy and R.
+- `libsipy/utils.py` locates external executables and provides Python and shell
+  process helpers.
+- `libsipy/workspace.py` saves and loads typed workspace data in JSON and INI
+  formats, including supported legacy formats.
+
+## Plugins
+
+- `sipy_plugins/base_plugin.py` defines the lifecycle and interface for
+  built-in and user-created plugins.
+- `sipy_plugins/__init__.py` marks the built-in plugin package.
+- `sipy_plugins/joke.py` provides a network-backed plugin for retrieving a
+  random joke.
+- `sipy_plugins/pingouin.py` exposes selected Pingouin statistical functions
+  through the plugin interface.
+- `sipy_plugins/quote.py` provides a network-backed plugin for retrieving an
+  inspirational quote.
+- `sipy_plugins/sample_plugin.py` is a minimal example plugin for exercising
+  the plugin framework.
+
+## Jupyter integration
+
+- `sipy_kernel/pyproject.toml` declares the independently installable kernel
+  package, its `ipykernel` and `jupyter_client` dependencies, and its install
+  entry point.
+- `sipy_kernel/kernel/__main__.py` starts the kernel through
+  `IPKernelApp` using SiPy's kernel class.
+- `sipy_kernel/kernel/kernel.py` implements the Jupyter kernel, connects cell
+  execution to a SiPy shell, and handles kernel-side execution and display
+  behavior.
+
+## Tests
+
+### Unit tests
+
+- `tests/unit/test_data_wrangler.py` checks the table and sequence operations
+  in the data wrangler.
+- `tests/unit/test_descriptive_statistics.py` checks statistical functions
+  against known values and reference cases.
+- `tests/unit/test_execution_log.py` covers execution-log serialization,
+  history extraction, and system comparison.
+- `tests/unit/test_interpreter.py` covers shell dispatch, errors, command
+  bookkeeping, and interactive error handling.
+- `tests/unit/test_interpreter_parser.py` checks command tokenization and
+  parsing, including quoted and keyword arguments.
+- `tests/unit/test_workspace.py` covers JSON and INI workspace serialization,
+  supported typed values, legacy loading, and failure handling.
+
+### Integration tests
+
+- `tests/integration/test_script_execution.py` exercises script operations,
+  includes, ordering, and execution through the shell.
+- `tests/integration/test_workspace_commands.py` exercises workspace save and
+  load through the actual interpreter command interface.
+
+## SiPy scripts and examples
+
+- `test_scripts/` contains maintained `.sipy` command scripts for exercising
+  SiPy features. `test_scripts/all-test.sipy` includes the feature scripts to
+  run the combined functional suite.
+- `example_scripts/` contains representative SiPy, Python, R, and Julia usage
+  examples and supporting example data. `example_scripts/merged_script.sipy`
+  demonstrates script composition, while `example_scripts/python_lm.py`,
+  `example_scripts/r_lm.R`, and `example_scripts/julia_lm.jl` show
+  language-specific regression examples.
+
+## Configuration and dependency management
+
+- `AGENTS.md` contains standing development, testing, governance, and project
+  status instructions for coding agents and technical architects.
+- `.github/copilot-instructions.md` provides repository guidance for GitHub
+  Copilot, including architecture, conventions, and workflow notes.
+- `.gitignore` excludes generated files, caches, local environment artifacts,
+  and other paths that should not be tracked.
+- `pytest.ini` configures test discovery and warning behavior for pytest.
+- `conda_sipy_environment.txt` and `pip_sipy_environment.txt` are historical
+  environment snapshots; they are not the authoritative direct dependency
+  declarations.
+- `requirements-runtime.txt` declares SiPy's direct core runtime dependencies.
+- `requirements-dev.txt` includes the core runtime requirements and pytest for
+  development and testing.
+- `requirements-gui.txt` includes the core runtime requirements and
+  FreeSimpleGUI for GUI support.
+- `requirements-jupyter.txt` includes the core runtime requirements and the
+  complete Jupyter integration dependencies.
+- `requirements-optional.txt` includes the core runtime requirements and
+  dependencies for spreadsheet I/O, distribution fitting, selected plugins,
+  and legacy timezone compatibility.
+
+See `docs/dependency-management.md` for the dependency declarations, runtime
+roles, and the distinction between declarations and environment snapshots.
+
+## Documentation and project resources
+
+- `README.md` introduces SiPy and documents user-facing script and workspace
+  behavior.
+- `docs/testing.md` describes the pytest workflow and test organization.
+- `docs/dependency-management.md` explains dependency declarations and the
+  current development and deployment interpreter policy.
+- `CITATION.cff` provides software citation metadata and preferred
+  publications.
+- `LICENSE` contains the project's GNU General Public License terms.
+- `data/` holds example and test datasets, dataset provenance notes, and a
+  dataset-generation utility.
+- `manuscript/` contains SiPy publications, research figures, and presentation
+  materials.
+- `notebooks/` contains example and exploratory Jupyter notebooks.
+- `prototyping_station/` contains experimental Python, R, and Julia prototypes
+  that are separate from the maintained application modules.
+- `test_reports/` stores reports produced by the `.sipy` functional scripts.
+- `portable_python/` is the bundled Python runtime used as SiPy's deployment
+  reference.
+- `portable_R/` is the bundled R runtime used by the optional R integration.
+- `portable_julia/` is the bundled Julia runtime used by the optional Julia
+  integration.
