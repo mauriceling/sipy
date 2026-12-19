@@ -148,38 +148,51 @@ were made. Dependency installation and `pip check` are therefore verified,
 but the portable application is not fully validated until that functional
 script failure is investigated separately.
 
-## `sipy313` lock alignment status
+## `sipy313` lock alignment and validation
 
-An isolated Conda clone, `sipy313-lockcheck`, was created from `sipy313` with:
+An isolated Conda clone, `sipy313-lockcheck`, was created from the development
+reference environment and aligned with both locks using hash verification.
+After the Shapiro-Wilk constant-sample compatibility correction, the clone
+passed the focused descriptive statistics tests (**32 passed, 9 warnings**)
+and the complete pytest suite (**361 passed, 10 warnings**). The existing
+`test_scripts/compute_effsize.sipy` and `test_scripts/correlate.sipy` scripts
+also completed successfully, including the Pingouin `eta-square` operation
+and all four `correlate distance` command forms. Every package in both locks
+matched its pinned version, pytest was available, and `pip check` found no
+broken requirements.
 
-```powershell
-conda create --name sipy313-lockcheck --clone sipy313 --yes
-```
-
-The clone retained the original development packages. The portable and
-development locks were installed in sequence with hash verification:
+The same hash-checked alignment was then applied to the original `sipy313`
+environment, preserving CPython 3.13.13 and its existing development tools.
+The exact commands, run from the repository root, were:
 
 ```powershell
 python -m pip install --require-hashes -r requirements-portable.lock
 python -m pip install --require-hashes -r requirements-dev.lock
 ```
 
-The clone used Windows x86-64 CPython 3.13.13. All packages from both locks
-were present at their pinned versions, and `pip check` found no broken
-requirements. The full pytest suite did not pass: **352 passed, 1 failed, 11
-warnings**. `test_shapiro_wilk_known_and_constant_cases` failed because the locked
-SciPy 1.18.1 returns `(NaN, NaN)` for constant input `[5, 5, 5, 5, 5]`, while
-the test expects `(1.0, 1.0)`. A direct comparison confirmed that the current
-`sipy313` SciPy 1.16.3 returns `(1.0, 1.0)` for the same input. SiPy's
-`shapiroWilkNormalityTest` forwards the input directly to `scipy.stats.shapiro`.
+Validation completed in both environments on Windows x86-64, CPython
+3.13.13. In each environment, the portable lock's 126 packages and the
+development lock's 35 packages matched their pinned versions; pytest 8.4.2
+was available, and `pip check` reported no broken requirements. Focused tests
+passed (**32 passed, 9 warnings**) and the complete pytest suite passed
+(**361 passed, 10 warnings**). The `compute_effsize.sipy` script completed
+successfully with all four `eta-square` commands, and `correlate.sipy`
+completed successfully with all four `correlate distance` commands.
 
-Because clone validation failed, no lock installation was applied to the
-original `sipy313`. Its package inventory remained unchanged: it still has
-SciPy 1.16.3 and Pingouin 0.7.0, and it lacks nine packages from the portable
-lock, including mpmath. Therefore `sipy313` does not currently match the
-portable dependency set. Do not align the original environment until the
-SciPy constant-input behavior is resolved through an explicitly authorized
-change. The R integration failure described above also remains outstanding.
+Before alignment, `sipy313` had 125 pip packages, SciPy 1.16.3, and Pingouin
+0.7.0. After alignment it had 133 pip packages, SciPy 1.18.1, and Pingouin
+0.5.5. No package from the captured pre-alignment inventory was removed;
+NumPy 2.5.5, Pandas 3.1.2, pytest 8.4.2, and pip 26.2.2 remained present.
+The clone's captured inventory grew from 124 to 133 pip packages during its
+alignment; neither environment lost a pre-existing pip package.
+The clone and original environment are now aligned to the approved runtime
+and development locks. The separate R integration failure documented above
+remains outstanding; the two scripts run for this environment alignment do
+not cover the full R functional script. While capturing post-alignment Conda
+inventories, `conda list` warned that it could not remove or rename the old
+`packaging-26.3` Conda metadata JSON in either environment. The inventory
+commands completed, and the installed pip package is `packaging` 26.4; no
+manual metadata cleanup was attempted.
 
 The locks are exact generated artifacts, not editable dependency declarations.
 The existing `conda_sipy_environment.txt` and `pip_sipy_environment.txt` are
