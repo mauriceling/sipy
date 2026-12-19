@@ -148,6 +148,39 @@ were made. Dependency installation and `pip check` are therefore verified,
 but the portable application is not fully validated until that functional
 script failure is investigated separately.
 
+## `sipy313` lock alignment status
+
+An isolated Conda clone, `sipy313-lockcheck`, was created from `sipy313` with:
+
+```powershell
+conda create --name sipy313-lockcheck --clone sipy313 --yes
+```
+
+The clone retained the original development packages. The portable and
+development locks were installed in sequence with hash verification:
+
+```powershell
+python -m pip install --require-hashes -r requirements-portable.lock
+python -m pip install --require-hashes -r requirements-dev.lock
+```
+
+The clone used Windows x86-64 CPython 3.13.13. All packages from both locks
+were present at their pinned versions, and `pip check` found no broken
+requirements. The full pytest suite did not pass: **352 passed, 1 failed, 11
+warnings**. `test_shapiro_wilk_known_and_constant_cases` failed because the locked
+SciPy 1.18.1 returns `(NaN, NaN)` for constant input `[5, 5, 5, 5, 5]`, while
+the test expects `(1.0, 1.0)`. A direct comparison confirmed that the current
+`sipy313` SciPy 1.16.3 returns `(1.0, 1.0)` for the same input. SiPy's
+`shapiroWilkNormalityTest` forwards the input directly to `scipy.stats.shapiro`.
+
+Because clone validation failed, no lock installation was applied to the
+original `sipy313`. Its package inventory remained unchanged: it still has
+SciPy 1.16.3 and Pingouin 0.7.0, and it lacks nine packages from the portable
+lock, including mpmath. Therefore `sipy313` does not currently match the
+portable dependency set. Do not align the original environment until the
+SciPy constant-input behavior is resolved through an explicitly authorized
+change. The R integration failure described above also remains outstanding.
+
 The locks are exact generated artifacts, not editable dependency declarations.
 The existing `conda_sipy_environment.txt` and `pip_sipy_environment.txt` are
 historical environment snapshots; the untracked `requirements-sipy.txt` and
