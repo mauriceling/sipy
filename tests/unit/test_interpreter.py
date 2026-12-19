@@ -1,7 +1,16 @@
+import sys
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
+import sipy as sipy_module
+from libsipy.interpreter import (
+    CommandExecutionError,
+    CommandParseError,
+    SiPyInterpreterError,
+    UnknownCommandError,
+)
 from sipy import SiPy_Shell
 
 
@@ -10,7 +19,7 @@ def shell():
     """Create a minimal shell without invoking runtime discovery or GUI setup."""
     instance = SiPy_Shell.__new__(SiPy_Shell)
     instance.count = 1
-    instance.environment = {"timing": False}
+    instance.environment = {"timing": False, "prompt": ">>>"}
     instance.history = {}
     instance.result = {}
     instance.timestamp = {}
@@ -127,41 +136,38 @@ def test_operator_is_normalized_to_lowercase(shell):
     )
 
 
-def test_unknown_command_behavior_is_recorded_and_returns_none(shell):
+def test_unknown_command_raises_and_is_bookkept_without_result(shell):
     shell.command_processor = SiPy_Shell.command_processor.__get__(shell, SiPy_Shell)
 
-    ret = shell.interpret("UnknownOperation argument")
+    with pytest.raises(UnknownCommandError, match="unknownoperation"):
+        shell.interpret("UnknownOperation argument")
 
-    assert ret is None
     assert shell.history == {"1": "UnknownOperation argument"}
-    assert shell.result == {"1": None}
+    assert shell.result == {}
+    assert "1" in shell.timestamp
     assert shell.count == 2
 
 
-def test_empty_statement_enters_exception_handler_without_progressing_state(shell, capsys):
+def test_empty_statement_is_a_no_op(shell, capsys):
     ret = shell.interpret("")
 
     assert ret is None
-    assert shell.history == {"1": ""}
+    assert shell.history == {}
     assert shell.result == {}
     assert shell.timestamp == {}
     assert shell.count == 1
-    output = capsys.readouterr().out
-    assert "sipy.py" in output
-    assert "statement[0]" in output
+    assert capsys.readouterr().out == ""
 
 
-def test_whitespace_only_statement_enters_exception_handler_without_progressing_state(shell, capsys):
+def test_whitespace_only_statement_is_a_no_op(shell, capsys):
     ret = shell.interpret("   \t   ")
 
     assert ret is None
-    assert shell.history == {"1": "   \t   "}
+    assert shell.history == {}
     assert shell.result == {}
     assert shell.timestamp == {}
     assert shell.count == 1
-    output = capsys.readouterr().out
-    assert "sipy.py" in output
-    assert "statement[0]" in output
+    assert capsys.readouterr().out == ""
 
 
 def test_exact_exit_returns_exit_and_does_not_progress_state(shell):
@@ -169,9 +175,9 @@ def test_exact_exit_returns_exit_and_does_not_progress_state(shell):
 
     assert ret == "exit"
     assert shell.history == {"1": "exit"}
-    assert shell.result == {}
-    assert shell.timestamp == {}
-    assert shell.count == 1
+    assert shell.result == {"1": "exit"}
+    assert "1" in shell.timestamp
+    assert shell.count == 2
 
 
 def test_exact_quit_returns_exit(shell):
@@ -179,7 +185,9 @@ def test_exact_quit_returns_exit(shell):
 
     assert ret == "exit"
     assert shell.history == {"1": "quit"}
-    assert shell.count == 1
+    assert shell.result == {"1": "exit"}
+    assert "1" in shell.timestamp
+    assert shell.count == 2
 
 
 def test_exit_semicolon_is_not_treated_as_the_exit_shortcut(shell):
@@ -188,6 +196,7 @@ def test_exit_semicolon_is_not_treated_as_the_exit_shortcut(shell):
     assert ret is None
     assert shell.history == {"1": "exit;"}
     assert shell.result == {"1": None}
+    assert "1" in shell.timestamp
     assert shell.count == 2
 
 
@@ -225,20 +234,20 @@ def test_dot_prefixed_command_preserves_repeated_spaces(shell):
     )
 
 
-def test_command_processor_exception_is_swallowed_and_state_does_not_progress(shell, capsys):
-    shell.command_processor = Mock(side_effect=ValueError("boom"))
+def test_command_execution_error_preserves_cause_and_bookkeeping(shell, capsys):
+    original_error = ValueError("boom")
+    shell.result = {"1": "previous result"}
+    shell.command_processor = Mock(side_effect=original_error)
 
-    ret = shell.interpret("demo argument")
+    with pytest.raises(CommandExecutionError, match="demo") as error:
+        shell.interpret("demo argument")
 
-    assert ret is None
+    assert error.value.__cause__ is original_error
     assert shell.history == {"1": "demo argument"}
-    assert shell.result == {}
-    assert shell.timestamp == {}
-    assert shell.count == 1
-
-    output = capsys.readouterr().out
-    assert "sipy.py" in output
-    assert "self.command_processor" in output
+    assert shell.result == {"1": "previous result"}
+    assert "1" in shell.timestamp
+    assert shell.count == 2
+    assert capsys.readouterr().out == ""
 
 
 def test_format_exception_info_reports_exception_class_arguments_and_traceback():
@@ -266,6 +275,72 @@ def test_history_result_and_counter_progress_across_successful_commands(shell):
     assert shell.count == 3
 
 
+def test_interpret_uses_public_parser(monkeypatch, shell):
+    parser = Mock(return_value=("demo", ["one"], {"key": "two"}))
+    monkeypatch.setattr(sipy_module, "parse_command", parser)
+
+    assert shell.interpret("original statement") == "command-result"
+
+    parser.assert_called_once_with("original statement")
+    shell.command_processor.assert_called_once_with("demo", ["one"], {"key": "two"})
+
+
+def test_parser_exceptions_are_in_interpreter_hierarchy():
+    assert issubclass(CommandParseError, SiPyInterpreterError)
+    assert issubclass(CommandParseError, ValueError)
+    assert issubclass(UnknownCommandError, SiPyInterpreterError)
+    assert issubclass(CommandExecutionError, SiPyInterpreterError)
+
+
+@pytest.mark.parametrize("statement", ["demo key=one key=two", 'demo key="unfinished'])
+def test_parser_errors_propagate_and_are_bookkept_once(shell, statement):
+    with pytest.raises(CommandParseError):
+        shell.interpret(statement)
+
+    shell.command_processor.assert_not_called()
+    assert shell.history == {"1": statement}
+    assert shell.result == {}
+    assert set(shell.timestamp) == {"1"}
+    assert shell.count == 2
+
+
+def test_successful_none_result_is_preserved(shell):
+    shell.command_processor = SiPy_Shell.command_processor.__get__(shell, SiPy_Shell)
+
+    assert shell.interpret("try show") is None
+
+    assert shell.history == {"1": "try show"}
+    assert shell.result == {"1": None}
+    assert "1" in shell.timestamp
+    assert shell.count == 2
+
+
+def test_intercepted_commands_are_case_insensitive(shell):
+    shell.do_citation = Mock(return_value="citation-text")
+
+    assert shell.interpret("  CiTaTiOn  ") == "citation-text"
+
+    shell.do_citation.assert_called_once_with()
+    assert shell.history == {"1": "  CiTaTiOn  "}
+    assert shell.result == {"1": "citation-text"}
+    assert "1" in shell.timestamp
+    assert shell.count == 2
+
+
+def test_intercepted_handler_error_is_wrapped(shell):
+    original_error = OSError("license unavailable")
+    shell.do_citation = Mock(side_effect=original_error)
+
+    with pytest.raises(CommandExecutionError, match="citation") as error:
+        shell.interpret("citation")
+
+    assert error.value.__cause__ is original_error
+    assert shell.history == {"1": "citation"}
+    assert shell.result == {}
+    assert "1" in shell.timestamp
+    assert shell.count == 2
+
+
 def test_windows_backslashes_are_preserved(shell):
     shell.interpret(r'demo path=C:\Users\analyst\file.csv')
 
@@ -288,11 +363,76 @@ def test_empty_quoted_arguments_are_empty_strings(shell):
 
 
 @pytest.mark.parametrize("statement", ['demo value="unfinished', "demo value='unfinished"])
-def test_unmatched_quotes_report_error_without_dispatch_and_shell_recovers(shell, capsys, statement):
-    assert shell.interpret(statement) is None
-    shell.command_processor.assert_not_called()
-    assert shell.count == 1
-    assert "Parsing error: Unmatched" in capsys.readouterr().out
+def test_unmatched_quotes_raise_without_dispatch_and_shell_recovers(shell, statement):
+    with pytest.raises(CommandParseError, match="Unmatched"):
+        shell.interpret(statement)
 
+    shell.command_processor.assert_not_called()
+    assert shell.history == {"1": statement}
+    assert shell.result == {}
+    assert "1" in shell.timestamp
+    assert shell.count == 2
+
+    shell.command_processor.reset_mock()
     assert shell.interpret("demo recovered") == "command-result"
     shell.command_processor.assert_called_once_with("demo", ["recovered"], {})
+
+
+def test_command_line_loop_reports_typed_errors_and_continues(shell, monkeypatch, capsys):
+    shell.header = Mock()
+    shell.interpret = Mock(
+        side_effect=[UnknownCommandError("Unknown command: bad"), "done"]
+    )
+    statements = iter(["bad", "demo", "exit"])
+    monkeypatch.setattr("builtins.input", lambda _prompt: next(statements))
+
+    assert shell.cmdLoop() == 0
+
+    assert [call.args[0] for call in shell.interpret.call_args_list] == ["bad", "demo"]
+    output = capsys.readouterr().out
+    assert "Error: Unknown command: bad" in output
+    assert "Traceback" not in output
+
+
+def test_gui_reports_typed_errors_and_continues(shell, monkeypatch, capsys):
+    class FakeWindow:
+        def __init__(self):
+            self.events = iter(
+                [
+                    ("SEND", {"statement": "bad"}),
+                    ("SEND", {"statement": "demo"}),
+                    ("EXIT", {}),
+                ]
+            )
+            self.closed = False
+
+        def read(self):
+            return next(self.events)
+
+        def close(self):
+            self.closed = True
+
+    window = FakeWindow()
+    fake_gui = SimpleNamespace(
+        WIN_CLOSED="WIN_CLOSED",
+        YELLOWS=["yellow"],
+        BLUES=["blue"],
+        GREENS=["green"],
+        theme=Mock(),
+        Text=Mock(return_value="text"),
+        Multiline=Mock(return_value="multiline"),
+        Button=Mock(return_value="button"),
+        Window=Mock(return_value=window),
+    )
+    monkeypatch.setitem(sys.modules, "FreeSimpleGUI", fake_gui)
+    shell.interpret = Mock(
+        side_effect=[UnknownCommandError("Unknown command: bad"), "done"]
+    )
+
+    shell.basic_gui()
+
+    assert [call.args[0] for call in shell.interpret.call_args_list] == ["bad", "demo"]
+    assert window.closed
+    output = capsys.readouterr().out
+    assert "Error: Unknown command: bad" in output
+    assert "Traceback" not in output

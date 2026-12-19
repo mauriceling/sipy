@@ -35,6 +35,13 @@ warnings.filterwarnings("ignore")
 import numpy
 import pandas as pd
 
+from libsipy.interpreter import (
+    CommandExecutionError,
+    CommandParseError,
+    SiPyInterpreterError,
+    UnknownCommandError,
+    parse_command,
+)
 import libsipy
 import sipy_info
 import sipy_plugins
@@ -4470,7 +4477,8 @@ class SiPy_Shell(object):
             print("Operator = %s" % str(operand[0]))
             print("Operand(s) = %s" % str(operand[1:]))
             print("Keyword Argument(s) = %s" % str(kwargs))
-        else: print("Unknown command / operation: %s" % operator)
+        else:
+            raise UnknownCommandError("Unknown command / operation: %s" % operator)
 
     def interpret(self, statement):
         """!
@@ -4479,91 +4487,66 @@ class SiPy_Shell(object):
         @param statement String: command-line statement
         @return: String containing results of command execution
         """
-        class CommandParseError(ValueError):
-            pass
+        def execute(command_name, handler):
+            try:
+                return handler()
+            except SiPyInterpreterError:
+                raise
+            except Exception as error:
+                raise CommandExecutionError(
+                    "Command '%s' failed: %s" % (command_name, error)
+                ) from error
 
-        def tokenize(statement):
-            result = []
-            quote = None
-            current = []
-            for char in statement:
-                if quote is not None:
-                    if char == quote:
-                        quote = None
-                    current.append(char)
-                elif char in ('"', "'"):
-                    quote = char
-                    current.append(char)
-                elif char.isspace():
-                    if current:
-                        result.append(''.join(current))
-                        current = []
-                else:
-                    current.append(char)
-            if quote is not None:
-                raise CommandParseError("Unmatched %s quote in command" % quote)
-            if current:
-                result.append(''.join(current))
-            return result
+        if isinstance(statement, str) and not statement.strip():
+            return None
 
-        def is_quoted(value):
-            return len(value) >= 2 and value[0] in ('"', "'") and value[-1] == value[0]
-
-        def unquote(value):
-            if is_quoted(value):
-                return value[1:-1]
-            return value
-
-        def dictionize(operand):
-            op_list = []
-            op_dict = {}
-            for op in operand:
-                op = op.strip()
-                if is_quoted(op): op_list.append(unquote(op))
-                elif "=" not in op: op_list.append(op)
-                else:
-                    key, value = op.split("=", 1)
-                    op_dict[key.strip()] = unquote(value.strip())
-            return (op_list, op_dict)
-        def special_statement(statement):
-            statement = statement.strip()
-            if statement[0] == ".":
-                statement = statement[1:].strip()
-                retR = self.command_processor("execute", ["shell"], {"command": statement})
-            return retR
+        command_id = str(self.count)
+        self.history[command_id] = statement
         try:
-            self.history[str(self.count)] = statement
-            if self.environment["timing"]: start_time = time.time()
-            if statement.lower() in ["citation", "citation;", "copyright", "copyright;", "credits", "credits;", "exit", "exit;", "license", "license;", "quit", "quit;"]:
-                 retR = self.intercept_processor(statement)
-                 if retR == "exit": return "exit"
+            timing_enabled = self.environment.get("timing", False)
+            start_time = time.time() if timing_enabled else None
+            if not isinstance(statement, str):
+                operator, operands, kwargs = parse_command(statement)
+
+            stripped_statement = statement.strip()
+            normalized_statement = stripped_statement.lower()
+            intercepted = {
+                "citation", "citation;", "copyright", "copyright;",
+                "credits", "credits;", "exit", "exit;", "license",
+                "license;", "quit", "quit;",
+            }
+
+            if normalized_statement in intercepted:
+                retR = execute(
+                    normalized_statement,
+                    lambda: self.intercept_processor(normalized_statement),
+                )
+            elif stripped_statement.startswith("."):
+                shell_command = stripped_statement[1:].strip()
+                retR = execute(
+                    "execute",
+                    lambda: self.command_processor(
+                        "execute", ["shell"], {"command": shell_command}
+                    ),
+                )
             else:
-                statement = statement.strip()
-                if statement[0] in ["."]:
-                    retR = special_statement(statement)
-                else:
-                    statement = tokenize(statement)
-                    operator = statement[0].lower()
-                    (operand, kwargs) = dictionize(statement[1:])
-                    retR = self.command_processor(operator, operand, kwargs)
+                operator, operands, kwargs = parse_command(statement)
+                retR = execute(
+                    operator,
+                    lambda: self.command_processor(operator, operands, kwargs),
+                )
+
             self.result[str(self.count)] = retR
-            self.timestamp[str(self.count)] = ";".join([str(time.time()), str(datetime.datetime.now())])
-            if self.environment["timing"]: 
-                try:
-                    end_time = time.time()
-                    elapsed_time = end_time - start_time
-                    print(f"The code executed in {elapsed_time:.5f} seconds")
-                except UnboundLocalError: pass
-            self.count = self.count + 1
+            if start_time is not None:
+                elapsed_time = time.time() - start_time
+                print(f"The code executed in {elapsed_time:.5f} seconds")
             return retR
-        except CommandParseError as error:
-            print("Parsing error: %s" % error)
-        except:
-            error_message = list(self.formatExceptionInfo())
-            for line in error_message:
-                if (type(line) == list):
-                    for l in line: 
-                        print(l)
+        finally:
+            timestamp_id = str(self.count)
+            self.timestamp[timestamp_id] = ";".join(
+                [str(time.time()), str(datetime.datetime.now())]
+            )
+            self.count += 1
 
     def cmdLoop(self):
         """!
@@ -4575,7 +4558,11 @@ class SiPy_Shell(object):
             if len(statement) == 0: pass
             elif statement.lower() in ["exit", "exit()"]: return 0
             elif statement.startswith("#"): continue
-            else: _ = self.interpret(statement)  
+            else:
+                try:
+                    self.interpret(statement)
+                except SiPyInterpreterError as error:
+                    print("Error: %s" % error)
             print("")
 
     def cmdScript(self, script):
@@ -4773,7 +4760,10 @@ class SiPy_Shell(object):
                     print("")
                 elif not statement.startswith("#") and statement != "": 
                     print("SiPy: %s %s %s" % (str(self.count), self.environment["prompt"], statement), flush=True)
-                    self.interpret(statement)
+                    try:
+                        self.interpret(statement)
+                    except SiPyInterpreterError as error:
+                        print("Error: %s" % error)
                     print("")
         window.close()
 

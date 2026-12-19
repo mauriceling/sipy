@@ -1,8 +1,20 @@
-"""Tokenization and argument parsing for SiPy command statements."""
+"""Tokenization, argument parsing and execution errors for SiPy commands."""
 
 
-class CommandParseError(ValueError):
+class SiPyInterpreterError(Exception):
+    """Base class for errors raised by SiPy command interpretation."""
+
+
+class CommandParseError(SiPyInterpreterError, ValueError):
     """Raised when a SiPy command statement does not match the command grammar."""
+
+
+class UnknownCommandError(SiPyInterpreterError):
+    """Raised when a command operator is not recognized by SiPy."""
+
+
+class CommandExecutionError(SiPyInterpreterError):
+    """Raised when a recognized command fails during execution."""
 
 
 def _tokenize(statement: str) -> list[str]:

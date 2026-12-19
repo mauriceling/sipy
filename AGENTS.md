@@ -94,8 +94,8 @@ Always report actual test results.
 
 Never claim tests passed unless they were executed.
 
-Last verified full regression baseline: 305 passed in each environment. The
-last observed warning counts were 10 in `sipy` and 11 in `sipy313`.
+Last verified full regression baseline: 353 passed in each environment. The
+last observed warning counts were 11 in `sipy` and 12 in `sipy313`.
 
 ## Current Project Status
 
@@ -111,7 +111,7 @@ Phase 1.4: NOT STARTED.
 
 Phase 1.5: NOT STARTED.
 
-Current repository baseline for this status: `5de21c1`.
+Current repository baseline for this status: `efa918f`.
 
 Do not infer authorization for unfinished phases from this status. Wait for the
 project owner to provide the relevant assignment.
