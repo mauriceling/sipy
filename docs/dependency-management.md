@@ -44,7 +44,17 @@ Pingouin's requirements can bring them in.
 
 The current architecture eagerly imports statistics and plotting modules, so
 NumPy, Pandas, SciPy, Pingouin, Matplotlib, and Seaborn are core runtime
-requirements. The optional declarations cover:
+requirements. `mpmath` is also a direct runtime requirement for SiPy's
+one-sided correlation command: the `correlate distance` path calls
+`pingouin.corr(..., alternative="greater")`, which reaches Pingouin's
+one-sided Bayesian Pearson calculation. That calculation requires mpmath.
+SiPy does not import mpmath itself, and bare Pingouin does not declare it as a
+normal dependency. Pingouin 0.5.5 lists mpmath only in its `test` extra; the
+installed 0.6.1 release lists it in an `extras` extra. Those extras are not
+selected by the current direct declaration, so SiPy declares mpmath directly
+to make this supported command available without pulling test tooling.
+
+The optional declarations cover:
 
 - GUI: FreeSimpleGUI.
 - Jupyter: IPython, ipykernel, jupyter_client, and JupyterLab.
@@ -86,17 +96,24 @@ declaration remains unpinned. Revisit the pin if SiPy's call or the supported
 Pingouin API changes.
 
 From the repository root, with pip-tools 7.7.0 available in the tooling
-environment, regenerate the locks with:
+environment running CPython 3.13.13, regenerate the locks with:
 
 ```powershell
-pip-compile --resolver=backtracking --generate-hashes --strip-extras --upgrade --upgrade-package "pingouin==0.5.5" --output-file=requirements-dev.lock requirements-dev.txt
-pip-compile --resolver=backtracking --generate-hashes --strip-extras --upgrade --upgrade-package "pingouin==0.5.5" --constraint requirements-dev.lock --output-file=requirements-portable.lock requirements-portable.in
+pip-compile --resolver=backtracking --generate-hashes --strip-extras --upgrade-package "pingouin==0.5.5" --output-file=requirements-dev.lock requirements-dev.txt
+pip-compile --resolver=backtracking --generate-hashes --strip-extras --upgrade-package "pingouin==0.5.5" --constraint requirements-dev.lock --output-file=requirements-portable.lock requirements-portable.in
 ```
 
 The development lock is compiled first so the portable lock can use it as a
 constraint: shared packages therefore stay version-aligned, while the
-portable lock resolves only packages required by its feature groups. Review
-the diff and verify both lock files with
+portable lock resolves only packages required by its feature groups. These
+commands preserve existing locked versions and resolve newly declared
+requirements; they do not request a blanket upgrade. The generated lock
+headers show pip-tools' normalized command and may omit resolver and
+`--upgrade-package` options from the invocation above. Both commands were
+rerun with output directed to temporary files; their dependency sections
+matched the committed lock files exactly before the `mpmath` addition. No
+package selection changed except the addition of `mpmath==1.4.1` and its
+hashes. Review the diff and verify both lock files with
 `python -m pip install --dry-run --require-hashes -r <lock-file>` using the
 corresponding target interpreter. Run `python -m pip check` in both target
 environments and run the test suite in the development environment after
@@ -110,6 +127,26 @@ Select-String -Path requirements-dev.lock,requirements-portable.lock -Pattern '^
 Confirm that each package has the same pinned version in both files.
 Regenerate both locks whenever a direct declaration changes or the supported
 Python/platform target or compatibility constraints change.
+
+## Portable validation findings
+
+The portable lock was hash-installed into a disposable Windows CPython
+3.13.13 environment; the existing bundled runtime was not modified. Pingouin
+0.5.5 was installed, and its `eta-square` operation succeeded. With the
+previous lock, the complete functional script stopped at `correlate distance`
+because mpmath was absent. The updated lock includes mpmath, resolving that
+dependency failure.
+
+The complete functional script still does not pass. In the disposable
+environment using the updated lock, execution advanced past the correlation
+commands but failed at command 167 while invoking
+`example_scripts/r_lm.R`; the R subprocess returned exit status 1 with an R
+formula parsing error (`invalid formula "yN": not a call`). The parsed command
+passed the formula as `yN ~ x1 + ...`, which the current script invocation
+split into separate arguments. No application source or R integration changes
+were made. Dependency installation and `pip check` are therefore verified,
+but the portable application is not fully validated until that functional
+script failure is investigated separately.
 
 The locks are exact generated artifacts, not editable dependency declarations.
 The existing `conda_sipy_environment.txt` and `pip_sipy_environment.txt` are

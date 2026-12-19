@@ -101,8 +101,11 @@ Supported interpreter for the current development cycle: Python 3.13.13.
 Authoritative direct dependency declarations are `requirements-runtime.txt`,
 `requirements-dev.txt`, `requirements-gui.txt`, `requirements-jupyter.txt`, and
 `requirements-optional.txt`. Existing Conda and pip environment snapshots are
-not authoritative dependency declarations. Exact environment locks will be
-established separately.
+not authoritative dependency declarations. Generated exact-version locks are
+maintained in `requirements-dev.lock` and `requirements-portable.lock`; the
+portable feature input is `requirements-portable.in`. The runtime declaration
+includes `mpmath` for Pingouin's one-sided correlation path. See
+`docs/dependency-management.md` for lock generation and validation details.
 
 Always report actual test results.
 
@@ -114,8 +117,10 @@ last observed warning counts were 10 in `sipy` (Python 3.14.2) and 11 in
 
 Reproducible Windows x86-64 CPython 3.13.13 dependency locks are maintained in
 `requirements-dev.lock` and `requirements-portable.lock`. They are generated
-with pip-tools 7.7.0; keep pip-tools in a separate tooling environment. See
-`docs/dependency-management.md` for regeneration and validation instructions.
+with pip-tools 7.7.0; keep pip-tools in a separate tooling environment. The
+locked deployment set has not passed the full functional script suite because
+its R integration command fails; do not claim complete portable validation.
+See `docs/dependency-management.md` for regeneration and validation details.
 
 ## Current Project Status
 

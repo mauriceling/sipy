@@ -3,5 +3,6 @@ numpy
 pandas
 scipy
 pingouin
+mpmath
 matplotlib
 seaborn
