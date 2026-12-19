@@ -145,7 +145,7 @@ def test_multiple_includes_expand_in_order(tmp_path, shell):
     shell.cmdScript.assert_called_once_with(result)
 
 
-def test_nested_include_with_subdirectory_resolves_only_from_top_level_directory(tmp_path, shell):
+def test_nested_include_resolves_relative_to_including_script(tmp_path, shell):
     subdir = tmp_path / "subdir"
     subdir.mkdir()
     leaf = subdir / "leaf.sipy"
@@ -154,9 +154,43 @@ def test_nested_include_with_subdirectory_resolves_only_from_top_level_directory
     nested.write_text("nested-command\n@include leaf.sipy\n", encoding="utf-8")
     main = tmp_path / "main.sipy"
     main.write_text("@include subdir/nested.sipy\n", encoding="utf-8")
+    shell.cmdScript = Mock()
 
-    with pytest.raises(FileNotFoundError):
-        shell.runScript(str(main), "script_execute")
+    result = shell.runScript(str(main), "script_execute")
+
+    assert result == ["nested-command", "leaf-command"]
+
+
+def test_nested_include_falls_back_to_top_level_directory(tmp_path, shell):
+    subdir = tmp_path / "subdir"
+    subdir.mkdir()
+    nested = subdir / "nested.sipy"
+    nested.write_text("@include shared.sipy\n", encoding="utf-8")
+    shared = tmp_path / "shared.sipy"
+    shared.write_text("shared-command\n", encoding="utf-8")
+    main = tmp_path / "main.sipy"
+    main.write_text("@include subdir/nested.sipy\n", encoding="utf-8")
+    shell.cmdScript = Mock()
+
+    result = shell.runScript(str(main), "script_execute")
+
+    assert result == ["shared-command"]
+
+
+def test_nested_include_prefers_including_script_directory_when_both_exist(tmp_path, shell):
+    subdir = tmp_path / "subdir"
+    subdir.mkdir()
+    (subdir / "shared.sipy").write_text("local-command\n", encoding="utf-8")
+    (tmp_path / "shared.sipy").write_text("root-command\n", encoding="utf-8")
+    nested = subdir / "nested.sipy"
+    nested.write_text("@include shared.sipy\n", encoding="utf-8")
+    main = tmp_path / "main.sipy"
+    main.write_text("@include subdir/nested.sipy\n", encoding="utf-8")
+    shell.cmdScript = Mock()
+
+    result = shell.runScript(str(main), "script_execute")
+
+    assert result == ["local-command"]
 
 
 def test_missing_include_raises_file_not_found(tmp_path, shell):
@@ -184,6 +218,80 @@ def test_run_script_merge_missing_include_raises(tmp_path, shell):
 
     with pytest.raises(FileNotFoundError):
         shell.runScript(str(main), "script_merge")
+
+
+@pytest.mark.parametrize(
+    "directive", ["@include", "@include \"unfinished"]
+)
+def test_malformed_include_raises_before_executing_commands(tmp_path, shell, directive):
+    main = tmp_path / "main.sipy"
+    main.write_text("before\n%s\nafter\n" % directive, encoding="utf-8")
+    shell.cmdScript = Mock()
+
+    with pytest.raises(ValueError, match="@include"):
+        shell.runScript(str(main), "script_execute")
+
+    shell.cmdScript.assert_not_called()
+
+
+def test_self_include_raises_before_executing_commands(tmp_path, shell):
+    main = tmp_path / "main.sipy"
+    main.write_text("before\n@include main.sipy\nafter\n", encoding="utf-8")
+    shell.cmdScript = Mock()
+
+    with pytest.raises(ValueError, match="Circular @include"):
+        shell.runScript(str(main), "script_execute")
+
+    shell.cmdScript.assert_not_called()
+
+
+def test_circular_includes_raise_before_executing_commands(tmp_path, shell):
+    first = tmp_path / "first.sipy"
+    second = tmp_path / "second.sipy"
+    first.write_text("before\n@include second.sipy\nafter\n", encoding="utf-8")
+    second.write_text("@include first.sipy\n", encoding="utf-8")
+    shell.cmdScript = Mock()
+
+    with pytest.raises(ValueError, match="Circular @include"):
+        shell.runScript(str(first), "script_execute")
+
+    shell.cmdScript.assert_not_called()
+
+
+def test_repeated_include_without_cycle_expands_each_time(tmp_path, shell):
+    included = tmp_path / "included.sipy"
+    included.write_text("included\n", encoding="utf-8")
+    main = tmp_path / "main.sipy"
+    main.write_text("@include included.sipy\n@include included.sipy\n", encoding="utf-8")
+    shell.cmdScript = Mock()
+
+    result = shell.runScript(str(main), "script_execute")
+
+    assert result == ["included", "included"]
+
+
+def test_unsupported_script_operation_raises_clear_error(tmp_path, shell):
+    script = tmp_path / "main.sipy"
+    script.write_text("command\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="Unsupported script operation"):
+        shell.runScript(str(script), "script_unknown")
+
+
+def test_actual_interpreter_executes_expanded_commands_in_order(tmp_path, shell):
+    nested = tmp_path / "nested.sipy"
+    nested.write_text("copyright\n", encoding="utf-8")
+    main = tmp_path / "main.sipy"
+    main.write_text("citation\n@include nested.sipy\ncitation\n", encoding="utf-8")
+    executed = []
+    shell.interpret = SiPy_Shell.interpret.__get__(shell, SiPy_Shell)
+    shell.command_processor = SiPy_Shell.command_processor.__get__(shell, SiPy_Shell)
+    shell.do_citation = lambda: executed.append("citation")
+    shell.do_copyright = lambda: executed.append("copyright")
+
+    shell.interpret('script execute file="%s"' % main)
+
+    assert executed == ["citation", "copyright", "citation"]
 
 
 def test_script_merge_expands_same_directory_include(tmp_path, shell):

@@ -4597,21 +4597,87 @@ class SiPy_Shell(object):
         @param scriptfile String: absolute path to SiPy script file
         @param operation String: type of operation. Allowable types are "script_execute" (execute the script), and "script_merge" (merge the scripts without execution)
         """
-        def process_script(scriptfile):
+        supported_operations = {"script_execute", "script_merge", "script_read"}
+        if operation not in supported_operations:
+            raise ValueError("Unsupported script operation: %s" % operation)
+
+        top_level_directory = os.path.dirname(os.path.abspath(scriptfile))
+
+        def include_path_for(directive, including_file):
+            parts = directive.split(None, 1)
+            if not parts or parts[0] != "@include" or len(parts) != 2:
+                raise ValueError(
+                    "Malformed @include directive in %s: %s"
+                    % (including_file, directive)
+                )
+            include_path = parts[1].strip()
+            if len(include_path) >= 2 and include_path[0] in ('"', "'"):
+                if include_path[-1] != include_path[0]:
+                    raise ValueError(
+                        "Malformed @include path in %s: %s"
+                        % (including_file, include_path)
+                    )
+                include_path = include_path[1:-1]
+            elif include_path.endswith(('"', "'")):
+                raise ValueError(
+                    "Malformed @include path in %s: %s"
+                    % (including_file, include_path)
+                )
+            if not include_path:
+                raise ValueError("Empty @include path in %s" % including_file)
+
+            if os.path.isabs(include_path):
+                return include_path
+
+            including_directory = os.path.dirname(including_file)
+            local_candidate = os.path.join(including_directory, include_path)
+            if os.path.isfile(local_candidate):
+                return local_candidate
+
+            root_candidate = os.path.join(top_level_directory, include_path)
+            if os.path.isfile(root_candidate):
+                return root_candidate
+
+            raise FileNotFoundError(
+                "Included script not found: %s (included from %s)"
+                % (local_candidate, including_file)
+            )
+
+        def process_script(current_file, active_files=None):
             if operation == "script_execute":
                 print("")
-                print("Reading script file: %s" % scriptfile)
+                print("Reading script file: %s" % current_file)
                 print("")
-            script = open(scriptfile, "r").readlines()
-            script = [x.strip() for x in script]
-            script = ["# Start script file: %s" % scriptfile] + script + ["# End script file: %s" % scriptfile]
-            for i in range(len(script)):
-                script[i] = script[i].strip()
-                if script[i].startswith("@include"):
-                    f = script[i].split()[1].strip()
-                    f = os.sep.join([dirname, f])
-                    script[i] = process_script(f)
-            return script
+
+            active_files = [] if active_files is None else active_files
+            normalized_file = os.path.normcase(os.path.realpath(current_file))
+            if normalized_file in active_files:
+                chain = active_files + [normalized_file]
+                raise ValueError("Circular @include detected: %s" % " -> ".join(chain))
+
+            with open(current_file, "r") as script_file:
+                script = [line.strip() for line in script_file.readlines()]
+            script = [
+                "# Start script file: %s" % current_file
+            ] + script + ["# End script file: %s" % current_file]
+            active_files.append(normalized_file)
+            try:
+                for index, line in enumerate(script):
+                    line = line.strip()
+                    if line.startswith("@include"):
+                        include_end = len("@include")
+                        if len(line) > include_end and not line[include_end].isspace():
+                            raise ValueError(
+                                "Malformed @include directive in %s: %s"
+                                % (current_file, line)
+                            )
+                        include_file = include_path_for(line, current_file)
+                        script[index] = process_script(include_file, active_files)
+                    else:
+                        script[index] = line
+                return script
+            finally:
+                active_files.pop()
         def flatten(container):
             for i in container:
                 if isinstance(i, list) or isinstance(i, tuple):
@@ -4620,7 +4686,6 @@ class SiPy_Shell(object):
                 else:
                     yield i
         if operation == "script_execute":
-            dirname = os.path.dirname(scriptfile)
             print("")
             print("Executing script file: %s" % scriptfile)
             print("")
@@ -4632,17 +4697,16 @@ class SiPy_Shell(object):
             self.cmdScript(fullscript)
             return fullscript
         elif operation == "script_merge":
-            dirname = os.path.dirname(scriptfile)
             fullscript = process_script(scriptfile)
             fullscript = list(flatten(fullscript))
             for line in fullscript: print(line)
             return fullscript
         elif operation == "script_read":
-            dirname = os.path.dirname(scriptfile)
             print("")
             print("Reading script file: %s" % scriptfile)
             print("")
-            script = open(scriptfile, "r").readlines()
+            with open(scriptfile, "r") as script_file:
+                script = script_file.readlines()
             script = [x.strip() for x in script]
             for line in script: print(line)
             return script

@@ -14,6 +14,22 @@ Hence, this is my second and probably final attempt - Statistics in Python (SiPy
 
 Hopefully, I get it right this time.
 
+## Script includes
+
+Use `@include path.sipy` to insert another script during execution or merge.
+Relative include paths are resolved from the directory of the script containing
+the directive. If the path is not found there, SiPy checks the directory of the
+top-level script for compatibility with existing scripts. When both locations
+contain a matching file, the including script's directory takes precedence.
+Nested includes follow the same rule. Repeated includes are allowed, while
+self-includes and circular include chains produce an error before any commands
+from the script are executed.
+
+`script execute` expands includes and executes commands in order. `script merge`
+expands includes and keeps the script boundary markers without executing
+commands. `script read` returns only the requested file's stripped lines and
+does not expand includes.
+
 ## Workspace persistence
 
 SiPy saves workspaces in JSON or INI version 2.0. Both formats preserve the
