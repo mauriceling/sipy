@@ -140,3 +140,4 @@ Rplots.pdf
 *.SLogJ
 portable_python/Scripts/sipy-kernel-install.exe
 /.pytest-temp
+errors.txt

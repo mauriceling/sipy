@@ -26,6 +26,14 @@ Architectural constraints:
 8. Avoid unnecessary dependencies.
 9. Prefer incremental improvements over wholesale rewrites.
 
+Current architecture decisions:
+
+- Keep the application as a modular monolith for a trusted, single-user desktop.
+- Use Python as the required implementation language; R and Julia remain optional integrations.
+- Preserve `.sipy` script compatibility and equivalent JSON and INI workspace behavior.
+- Keep plugins as trusted local Python extensions and Jupyter execution as trusted local execution.
+- Do not introduce a multi-user server or distributed architecture.
+
 ## Development Rules
 
 1. Inspect existing implementation before modifying code.
@@ -37,6 +45,18 @@ Architectural constraints:
 7. Do not use pickle for workspace serialization.
 8. Do not modify public APIs without approval.
 9. Never commit, push, merge or rebase without explicit permission.
+10. Do not begin a later phase or separate work package unless the project owner assigns it.
+
+## Governance Documentation
+
+Every coding agent and technical architect, including Colin, must update
+`AGENTS.md` whenever an approved change materially affects project architecture,
+development workflow, repository conventions, testing requirements, project
+status, or other standing development instructions. This applies to all agents
+working on SiPy, not only Codex. Include required `AGENTS.md` updates in the
+relevant assignment or implementation completion process. Keep task-specific
+instructions out of this project-wide document unless they establish a
+standing rule.
 
 ## Development Workflow
 
@@ -46,7 +66,7 @@ For substantial tasks:
 2. Analyse requirements.
 3. Present the implementation plan.
 4. Identify affected files and potential risks.
-5. Wait for approval.
+5. Wait for the project owner's approval before implementation.
 6. Implement approved changes.
 7. Run focused tests.
 8. Run the complete pytest suite.
@@ -55,39 +75,46 @@ For substantial tasks:
 
 For small, explicitly authorised fixes, proceed after inspection.
 
+For approved changes, update this document when the change materially affects
+any standing guidance listed under Governance Documentation. Do not request
+approval again for work already authorized in the current assignment.
+
 ## Testing
 
 The full regression command is:
 
-python -m pytest --disable-warnings
+python -m pytest --disable-warnings --basetemp .pytest-temp
+
+Supported Conda test environments:
+
+- `sipy`: Python 3.14.2
+- `sipy313`: Python 3.13.13
 
 Always report actual test results.
 
 Never claim tests passed unless they were executed.
 
+Last verified full regression baseline: 305 passed in each environment. The
+last observed warning counts were 10 in `sipy` and 11 in `sipy313`.
+
 ## Current Project Status
 
-Phase 0: Testing foundation. COMPLETE.
+Phase 0: Pytest foundation. COMPLETE.
 
-Stage 1.1a: Shared workspace serialization model. COMPLETE.
+Phase 1.1: Workspace persistence. COMPLETE.
 
-Stage 1.1b: JSON workspace persistence v2.0. COMPLETE.
+Phase 1.2: Interpreter reliability. PARTIALLY COMPLETE.
 
-Stage 1.1c: INI workspace persistence v2.0. COMPLETE.
+Phase 1.3: Script execution reliability. PARTIALLY COMPLETE.
 
-Stage 1.1d: Legacy compatibility and cross-format conversion. COMPLETE.
+Phase 1.4: NOT STARTED.
 
-Stage 1.1e: Workspace command integration, regression testing and documentation. PENDING.
+Phase 1.5: NOT STARTED.
 
-Latest known commit:
+Current repository baseline for this status: `5de21c1`.
 
-1f9ef605596f7ee0dcebbc537adf26b9657fdb08
-
-Latest regression result:
-
-266 passed, 31 warnings in 7.17s.
-
-Do not begin Stage 1.1e until the project owner provides its implementation assignment.
+Do not infer authorization for unfinished phases from this status. Wait for the
+project owner to provide the relevant assignment.
 
 ## General Expectations
 
