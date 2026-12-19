@@ -203,3 +203,45 @@ of these replaces the declarations or generated locks above.
 `installation.py` has not yet been redesigned to consume these declarations or
 to target the development and deployment interpreters explicitly. Do not treat
 it as an implementation of the dependency workflow described here.
+
+## Portable runtime alignment (Assignment 2.5)
+
+On 2026-12-19, the bundled deployment interpreter at
+`portable_python/python.exe` was aligned with the approved portable lock using
+the interpreter itself and hash verification:
+
+```powershell
+portable_python\python.exe -m pip install --require-hashes -r requirements-portable.lock
+```
+
+The interpreter is CPython 3.13.13, 64-bit AMD64. After installation, all 126
+locked packages matched their pinned versions, with no missing packages or
+version mismatches. Ten packages outside the lock remain installed:
+`bleach` 6.3.0, `decorator` 5.2.1, `httpcore` 1.0.9, `httpx` 0.28.1,
+`nest-asyncio` 1.6.0, pip 26.0.1, setuptools 82.0.1, `sipy-kernel` 0.1.0,
+`tinycss2` 1.4.0, and `webencodings` 0.5.1. `pip check` reported no broken
+requirements. Pytest remains absent from this deployment environment.
+
+The seven direct runtime packages match the lock: NumPy 2.5.5, Pandas 3.1.2,
+SciPy 1.18.1, Pingouin 0.5.5, mpmath 1.4.1, Matplotlib 3.11.2, and Seaborn
+0.13.2. The existing `test_scripts/compute_effsize.sipy` and
+`test_scripts/correlate.sipy` scripts both completed successfully. All four
+`eta-square` forms returned 0.2077396470817027, and all four `correlate
+distance` forms completed with the same correlation result. The full functional
+script was not run; the known R formula parsing failure from the separate
+lock-aligned disposable-environment validation remains outstanding.
+
+Before installation, the portable environment contained 117 packages. Its
+complete baseline inventories and health check are recorded outside the
+repository in `%TEMP%\sipy-assignment-2-5-baseline-20261219-230207`. A complete
+copy of the original runtime is retained at
+`%TEMP%\sipy-assignment-2-5-portable-backup-20261219-230207\portable_python`.
+The backup was verified against the original tree: 26,230 files, 3,003
+subdirectories, and 653,106,644 bytes, with matching package inventory and a
+working Python 3.13.13 interpreter. No rollback was needed. Retain this backup
+until a separate decision authorizes its retirement.
+
+Pip warned that some installed Jupyter command-line scripts reside in
+`portable_python\Scripts`, which is not on `PATH`, and noted that a newer pip
+release is available. Pip was not upgraded. These warnings did not prevent the
+lock installation or the requested functional checks.

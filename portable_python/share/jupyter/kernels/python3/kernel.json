@@ -9,7 +9,10 @@
  "display_name": "Python 3 (ipykernel)",
  "language": "python",
  "metadata": {
-  "debugger": true
+  "debugger": true,
+  "supported_encryption": [
+   "curve"
+  ]
  },
  "kernel_protocol_version": "5.5"
 }

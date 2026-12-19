@@ -1,6 +1,6 @@
 {
   "name": "@jupyterlab/workspaces-extension",
-  "version": "4.5.6",
+  "version": "4.7.0",
   "description": "JupyterLab Extension providing UI for workspace management",
   "homepage": "https://github.com/jupyterlab/jupyterlab",
   "bugs": {
@@ -30,28 +30,27 @@
   ],
   "scripts": {
     "build": "tsc -b",
-    "build:test": "tsc --build tsconfig.test.json",
     "clean": "rimraf lib tsconfig.tsbuildinfo",
     "watch": "tsc -b --watch"
   },
   "dependencies": {
-    "@jupyterlab/application": "^4.5.6",
-    "@jupyterlab/apputils": "^4.6.6",
-    "@jupyterlab/coreutils": "^6.5.6",
-    "@jupyterlab/filebrowser": "^4.5.6",
-    "@jupyterlab/running": "^4.5.6",
-    "@jupyterlab/services": "^7.5.6",
-    "@jupyterlab/settingregistry": "^4.5.6",
-    "@jupyterlab/statedb": "^4.5.6",
-    "@jupyterlab/translation": "^4.5.6",
-    "@jupyterlab/ui-components": "^4.5.6",
-    "@jupyterlab/workspaces": "^4.5.6",
+    "@jupyterlab/application": "^4.7.0",
+    "@jupyterlab/apputils": "^4.8.0",
+    "@jupyterlab/coreutils": "^6.7.0",
+    "@jupyterlab/filebrowser": "^4.7.0",
+    "@jupyterlab/running": "^4.7.0",
+    "@jupyterlab/services": "^7.7.0",
+    "@jupyterlab/settingregistry": "^4.7.0",
+    "@jupyterlab/statedb": "^4.7.0",
+    "@jupyterlab/translation": "^4.7.0",
+    "@jupyterlab/ui-components": "^4.7.0",
+    "@jupyterlab/workspaces": "^4.7.0",
     "react": "^18.2.0"
   },
   "devDependencies": {
     "@types/jest": "^29.2.0",
     "rimraf": "~5.0.5",
-    "typescript": "~5.5.4"
+    "typescript": "~5.9.3"
   },
   "publishConfig": {
     "access": "public"

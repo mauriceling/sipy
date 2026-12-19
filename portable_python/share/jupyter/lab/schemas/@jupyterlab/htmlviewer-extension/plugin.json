@@ -24,7 +24,8 @@
       "type": "boolean",
       "title": "Trust HTML by default",
       "description": "Whether to trust HTML files upon opening",
-      "default": false
+      "default": false,
+      "tags": ["security"]
     }
   },
   "additionalProperties": false,
@@ -68,7 +69,10 @@
         "type": {
           "title": "Item type",
           "type": "string",
-          "enum": ["command", "spacer"]
+          "oneOf": [
+            { "const": "command", "title": "Command" },
+            { "const": "spacer", "title": "Spacer" }
+          ]
         },
         "rank": {
           "title": "Item rank",

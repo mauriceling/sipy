@@ -5,14 +5,15 @@
       "rules": [
         {
           "test": {},
-          "type": "asset/source"
+          "use": [
+            "style-loader",
+            "css-loader"
+          ],
+          "type": "javascript/auto"
         },
         {
           "test": {},
-          "use": [
-            "/home/runner/work/jupyterlab/jupyterlab/.jupyter_releaser_checkout/jupyterlab/staging/node_modules/style-loader/dist/cjs.js",
-            "/home/runner/work/jupyterlab/jupyterlab/.jupyter_releaser_checkout/jupyterlab/staging/node_modules/css-loader/dist/cjs.js"
-          ]
+          "type": "asset/source"
         },
         {
           "test": {},
@@ -50,7 +51,11 @@
           "test": {},
           "issuer": {},
           "type": "asset",
-          "generator": {}
+          "generator": {
+            "dataUrl": {
+              "mimetype": "image/svg+xml"
+            }
+          }
         },
         {
           "test": {},
@@ -76,10 +81,7 @@
         {
           "test": {},
           "include": [],
-          "use": [
-            "source-map-loader"
-          ],
-          "enforce": "pre"
+          "extractSourceMap": true
         }
       ]
     },
@@ -90,6 +92,10 @@
         "crypto": false,
         "path": "/home/runner/work/jupyterlab/jupyterlab/.jupyter_releaser_checkout/jupyterlab/staging/node_modules/path-browserify/index.js",
         "process": "/home/runner/work/jupyterlab/jupyterlab/.jupyter_releaser_checkout/jupyterlab/staging/node_modules/process/browser.js"
+      },
+      "alias": {
+        "#default-font": "@mathjax/mathjax-tex-font/mjs",
+        "#root/root.js": "@jupyterlab/mathjax-extension/lib/mathjaxroot.js"
       }
     },
     "watchOptions": {
@@ -97,16 +103,20 @@
       "aggregateTimeout": 1000
     },
     "output": {
-      "hashFunction": "sha256",
+      "hashFunction": "xxhash64",
       "path": "/home/runner/work/jupyterlab/jupyterlab/.jupyter_releaser_checkout/jupyterlab/staging/build",
       "publicPath": "{{page_config.fullStaticUrl}}/",
       "filename": "[name].[contenthash].js"
     },
     "plugins": [
       {
-        "definitions": {
-          "process": "process/browser"
-        }
+        "affectedHooks": "compilation",
+        "name": "ProvidePlugin",
+        "_args": [
+          {
+            "process": "process/browser"
+          }
+        ]
       },
       {
         "options": {
@@ -120,6 +130,9 @@
         "userOptions": {
           "chunksSortMode": "none",
           "template": "/home/runner/work/jupyterlab/jupyterlab/.jupyter_releaser_checkout/jupyterlab/staging/templates/template.html",
+          "templateParameters": {
+            "partial": "<!--\n  ~ Copyright (c) Jupyter Development Team.\n  ~ Distributed under the terms of the Modified BSD License.\n-->\n\n{# Copy so we do not modify the page_config with updates. #}\n{% set page_config_full = page_config.copy() %}\n\n{# Set a dummy variable - we just want the side effect of the update. #}\n{% set _ = page_config_full.update(baseUrl=base_url, wsUrl=ws_url) %}\n\n  <script id=\"jupyter-config-data\" type=\"application/json\">\n    {{ page_config_full | tojson }}\n  </script>\n\n  {% block favicon %}\n  <link rel=\"icon\" type=\"image/x-icon\" href=\"{{ base_url | escape }}static/favicons/favicon.ico\" class=\"idle favicon\">\n  <link rel=\"\" type=\"image/x-icon\" href=\"{{ base_url | escape }}static/favicons/favicon-busy-1.ico\" class=\"busy favicon\">\n  {% endblock %}\n\n  {% if custom_css %}\n  <link rel=\"stylesheet\" type=\"text/css\" href=\"{{ base_url | escape }}custom/custom.css\">\n  {% endif %}\n"
+          },
           "title": "JupyterLab"
         },
         "version": 5
@@ -154,358 +167,370 @@
               "singleton": true
             },
             "@jupyter/react-components": {
-              "requiredVersion": "^0.16.6",
+              "requiredVersion": "^0.17.1",
               "singleton": true
             },
             "@jupyter/web-components": {
-              "requiredVersion": "^0.16.6",
+              "requiredVersion": "^0.17.1",
               "singleton": true
             },
             "@jupyter/ydoc": {
-              "requiredVersion": "^3.0.0-a3",
+              "requiredVersion": "^4.0.0-b1",
               "singleton": true
             },
             "@jupyterlab/application": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/application-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/apputils": {
-              "requiredVersion": "~4.6.6",
+              "requiredVersion": "~4.8.0",
               "singleton": true
             },
             "@jupyterlab/apputils-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/attachments": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0",
+              "singleton": true
             },
             "@jupyterlab/audio-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/cell-toolbar": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/cell-toolbar-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/cells": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0",
+              "singleton": true
             },
             "@jupyterlab/celltags-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/codeeditor": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/codemirror": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/codemirror-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/completer": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/completer-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/console": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/console-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
+            },
+            "@jupyterlab/core-meta": {
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/coreutils": {
-              "requiredVersion": "~6.5.6",
+              "requiredVersion": "~6.7.0",
               "singleton": true
             },
             "@jupyterlab/csvviewer": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0",
+              "singleton": true
             },
             "@jupyterlab/csvviewer-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/debugger": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/debugger-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/docmanager": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/docmanager-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/docregistry": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0",
+              "singleton": true
             },
             "@jupyterlab/documentsearch": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/documentsearch-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/extensionmanager": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/extensionmanager-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/filebrowser": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/filebrowser-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/fileeditor": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/fileeditor-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/help-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/htmlviewer": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/htmlviewer-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/hub-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/imageviewer": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/imageviewer-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/inspector": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/inspector-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/javascript-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/json-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/launcher": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/launcher-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/logconsole": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/logconsole-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/lsp": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/lsp-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/mainmenu": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/mainmenu-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/markdownviewer": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/markdownviewer-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/markedparser-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/mathjax-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/mermaid": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/mermaid-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/metadataform": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/metadataform-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/metapackage": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/nbconvert-css": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/nbformat": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0",
+              "singleton": true
             },
             "@jupyterlab/notebook": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/notebook-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/observables": {
-              "requiredVersion": "~5.5.6"
+              "requiredVersion": "~5.7.0",
+              "singleton": true
             },
             "@jupyterlab/outputarea": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0",
+              "singleton": true
             },
             "@jupyterlab/pdf-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/pluginmanager": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/pluginmanager-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/property-inspector": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0",
+              "singleton": true
             },
             "@jupyterlab/rendermime": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/rendermime-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/rendermime-interfaces": {
-              "requiredVersion": "~3.13.6",
+              "requiredVersion": "~3.15.0",
               "singleton": true
             },
             "@jupyterlab/running": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0",
+              "singleton": true
             },
             "@jupyterlab/running-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/services": {
-              "requiredVersion": "~7.5.6",
+              "requiredVersion": "~7.7.0",
               "singleton": true
             },
             "@jupyterlab/services-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/settingeditor": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/settingeditor-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/settingregistry": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/shortcuts-extension": {
-              "requiredVersion": "~5.3.6"
+              "requiredVersion": "~5.5.0"
             },
             "@jupyterlab/statedb": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/statusbar": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/statusbar-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/terminal": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/terminal-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/theme-dark-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/theme-dark-high-contrast-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/theme-light-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/toc": {
-              "requiredVersion": "~6.5.6",
+              "requiredVersion": "~6.7.0",
               "singleton": true
             },
             "@jupyterlab/toc-extension": {
-              "requiredVersion": "~6.5.6"
+              "requiredVersion": "~6.7.0"
             },
             "@jupyterlab/tooltip": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/tooltip-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/translation": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/translation-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/ui-components": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/ui-components-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/vega5-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/video-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@jupyterlab/workspaces": {
-              "requiredVersion": "~4.5.6",
+              "requiredVersion": "~4.7.0",
               "singleton": true
             },
             "@jupyterlab/workspaces-extension": {
-              "requiredVersion": "~4.5.6"
+              "requiredVersion": "~4.7.0"
             },
             "@lezer/common": {
               "requiredVersion": "^1.0.0",
@@ -602,10 +627,13 @@
               "requiredVersion": "^5.13.4"
             },
             "@codemirror/commands": {
-              "requiredVersion": "^6.10.2"
+              "requiredVersion": "^6.11.2"
             },
             "@codemirror/lang-markdown": {
               "requiredVersion": "^6.5.0"
+            },
+            "@codemirror/lang-python": {
+              "requiredVersion": "^6.2.1"
             },
             "@codemirror/legacy-modes": {
               "requiredVersion": "^6.5.2"
@@ -617,28 +645,22 @@
               "requiredVersion": "^5.13.4"
             },
             "marked": {
-              "requiredVersion": "^17.0.2"
+              "requiredVersion": "^17.0.6"
             },
             "marked-gfm-heading-id": {
-              "requiredVersion": "^4.1.3"
+              "requiredVersion": "^4.1.4"
             },
-            "marked-mangle": {
-              "requiredVersion": "^1.1.12"
+            "@mathjax/mathjax-mhchem-font-extension": {
+              "requiredVersion": "^4.1.1"
             },
-            "mathjax-full": {
-              "requiredVersion": "^3.2.2"
+            "@mathjax/mathjax-tex-font": {
+              "requiredVersion": "^4.1.1"
+            },
+            "@mathjax/src": {
+              "requiredVersion": "^4.1.1"
             },
             "@xterm/addon-search": {
-              "requiredVersion": "~0.15.0"
-            },
-            "color": {
-              "requiredVersion": "^5.0.0"
-            },
-            "react-highlight-words": {
-              "requiredVersion": "^0.20.0"
-            },
-            "react-json-tree": {
-              "requiredVersion": "^0.18.0"
+              "requiredVersion": "0.17.0-beta.331"
             },
             "style-mod": {
               "requiredVersion": "^4.0.0"
@@ -687,21 +709,26 @@
     "output": {
       "path": "/home/runner/work/jupyterlab/jupyterlab/.jupyter_releaser_checkout/jupyterlab/themes/@jupyterlab/theme-dark-extension",
       "filename": "[name].js",
-      "hashFunction": "sha256"
+      "hashFunction": "xxhash64"
     },
     "module": {
       "rules": [
         {
           "test": {},
           "use": [
-            "/home/runner/work/jupyterlab/jupyterlab/.jupyter_releaser_checkout/jupyterlab/staging/node_modules/mini-css-extract-plugin/dist/loader.js",
-            "/home/runner/work/jupyterlab/jupyterlab/.jupyter_releaser_checkout/jupyterlab/staging/node_modules/css-loader/dist/cjs.js"
-          ]
+            "/home/runner/work/jupyterlab/jupyterlab/.jupyter_releaser_checkout/jupyterlab/staging/node_modules/@rspack/core/dist/cssExtractLoader.js",
+            "css-loader"
+          ],
+          "type": "javascript/auto"
         },
         {
           "test": {},
           "type": "asset/inline",
-          "generator": {}
+          "generator": {
+            "dataUrl": {
+              "mimetype": "image/svg+xml"
+            }
+          }
         },
         {
           "test": {},
@@ -711,16 +738,7 @@
     },
     "plugins": [
       {
-        "_sortedModulesCache": {},
-        "options": {
-          "filename": "[name].css",
-          "ignoreOrder": false,
-          "runtime": true,
-          "chunkFilename": "[id].css"
-        },
-        "runtimeOptions": {
-          "linkType": "text/css"
-        }
+        "options": {}
       }
     ]
   },
@@ -732,21 +750,26 @@
     "output": {
       "path": "/home/runner/work/jupyterlab/jupyterlab/.jupyter_releaser_checkout/jupyterlab/themes/@jupyterlab/theme-dark-high-contrast-extension",
       "filename": "[name].js",
-      "hashFunction": "sha256"
+      "hashFunction": "xxhash64"
     },
     "module": {
       "rules": [
         {
           "test": {},
           "use": [
-            "/home/runner/work/jupyterlab/jupyterlab/.jupyter_releaser_checkout/jupyterlab/staging/node_modules/mini-css-extract-plugin/dist/loader.js",
-            "/home/runner/work/jupyterlab/jupyterlab/.jupyter_releaser_checkout/jupyterlab/staging/node_modules/css-loader/dist/cjs.js"
-          ]
+            "/home/runner/work/jupyterlab/jupyterlab/.jupyter_releaser_checkout/jupyterlab/staging/node_modules/@rspack/core/dist/cssExtractLoader.js",
+            "css-loader"
+          ],
+          "type": "javascript/auto"
         },
         {
           "test": {},
           "type": "asset/inline",
-          "generator": {}
+          "generator": {
+            "dataUrl": {
+              "mimetype": "image/svg+xml"
+            }
+          }
         },
         {
           "test": {},
@@ -756,16 +779,7 @@
     },
     "plugins": [
       {
-        "_sortedModulesCache": {},
-        "options": {
-          "filename": "[name].css",
-          "ignoreOrder": false,
-          "runtime": true,
-          "chunkFilename": "[id].css"
-        },
-        "runtimeOptions": {
-          "linkType": "text/css"
-        }
+        "options": {}
       }
     ]
   },
@@ -777,21 +791,26 @@
     "output": {
       "path": "/home/runner/work/jupyterlab/jupyterlab/.jupyter_releaser_checkout/jupyterlab/themes/@jupyterlab/theme-light-extension",
       "filename": "[name].js",
-      "hashFunction": "sha256"
+      "hashFunction": "xxhash64"
     },
     "module": {
       "rules": [
         {
           "test": {},
           "use": [
-            "/home/runner/work/jupyterlab/jupyterlab/.jupyter_releaser_checkout/jupyterlab/staging/node_modules/mini-css-extract-plugin/dist/loader.js",
-            "/home/runner/work/jupyterlab/jupyterlab/.jupyter_releaser_checkout/jupyterlab/staging/node_modules/css-loader/dist/cjs.js"
-          ]
+            "/home/runner/work/jupyterlab/jupyterlab/.jupyter_releaser_checkout/jupyterlab/staging/node_modules/@rspack/core/dist/cssExtractLoader.js",
+            "css-loader"
+          ],
+          "type": "javascript/auto"
         },
         {
           "test": {},
           "type": "asset/inline",
-          "generator": {}
+          "generator": {
+            "dataUrl": {
+              "mimetype": "image/svg+xml"
+            }
+          }
         },
         {
           "test": {},
@@ -801,16 +820,7 @@
     },
     "plugins": [
       {
-        "_sortedModulesCache": {},
-        "options": {
-          "filename": "[name].css",
-          "ignoreOrder": false,
-          "runtime": true,
-          "chunkFilename": "[id].css"
-        },
-        "runtimeOptions": {
-          "linkType": "text/css"
-        }
+        "options": {}
       }
     ]
   }

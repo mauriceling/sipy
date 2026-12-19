@@ -111,16 +111,20 @@ Always report actual test results.
 
 Never claim tests passed unless they were executed.
 
-Last verified full regression baseline: 353 passed in each environment. The
-last observed warning counts were 10 in `sipy` (Python 3.14.2) and 11 in
-`sipy313` (Python 3.13.13).
+Last verified full development regression: 361 passed in each of `sipy313` and
+`sipy313-lockcheck` (Python 3.13.13), with 10 warnings in each. The bundled
+`portable_python` deployment environment does not include pytest; do not add
+development test tooling to it as part of runtime alignment.
 
 Reproducible Windows x86-64 CPython 3.13.13 dependency locks are maintained in
 `requirements-dev.lock` and `requirements-portable.lock`. They are generated
 with pip-tools 7.7.0; keep pip-tools in a separate tooling environment. The
-locked deployment set has not passed the full functional script suite because
-its R integration command fails; do not claim complete portable validation.
-See `docs/dependency-management.md` for regeneration and validation details.
+bundled `portable_python` matches all 126 packages in `requirements-portable.lock`
+and passes the `compute_effsize.sipy` and `correlate.sipy` checks. It does not
+include pytest. The complete functional script suite remains unverified and
+has a known R integration failure in the lock-aligned disposable environment;
+do not claim full portable functional validation. See
+`docs/dependency-management.md` for dependency and validation details.
 
 ## Current Project Status
 

@@ -14,13 +14,20 @@
     "commsOverSubshells": {
       "type": "string",
       "title": "Kernel Comms over subshells",
-      "description": "Whether comm messages should be sent to kernel subshells, if the kernel supports it.",
-      "default": "perCommTarget",
+      "description": "Whether comm messages should be sent to kernel subshells, if the kernel supports it. Comm handlers then run concurrently with code executing in the main shell, which may cause problems if a handler is not thread-safe.",
+      "default": "disabled",
       "oneOf": [
         { "const": "disabled", "title": "Disabled" },
         { "const": "perComm", "title": "One subshell per comm" },
         { "const": "perCommTarget", "title": "One subshell per comm-target" }
       ]
+    },
+    "kernelInfoTimeout": {
+      "type": "number",
+      "title": "Kernel Info Timeout",
+      "description": "Timeout (in milliseconds) for requesting Kernel Info",
+      "minimum": 1000,
+      "default": 3000
     }
   },
   "type": "object"

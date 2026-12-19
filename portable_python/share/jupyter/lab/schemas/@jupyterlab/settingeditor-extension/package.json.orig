@@ -1,6 +1,6 @@
 {
   "name": "@jupyterlab/settingeditor-extension",
-  "version": "4.5.6",
+  "version": "4.7.0",
   "description": "JupyterLab - Setting Editor Extension",
   "homepage": "https://github.com/jupyterlab/jupyterlab",
   "bugs": {
@@ -37,24 +37,24 @@
     "watch": "tsc -b --watch"
   },
   "dependencies": {
-    "@codemirror/commands": "^6.10.2",
-    "@codemirror/view": "^6.39.14",
-    "@jupyterlab/application": "^4.5.6",
-    "@jupyterlab/apputils": "^4.6.6",
-    "@jupyterlab/codeeditor": "^4.5.6",
-    "@jupyterlab/pluginmanager": "^4.5.6",
-    "@jupyterlab/rendermime": "^4.5.6",
-    "@jupyterlab/settingeditor": "^4.5.6",
-    "@jupyterlab/settingregistry": "^4.5.6",
-    "@jupyterlab/statedb": "^4.5.6",
-    "@jupyterlab/translation": "^4.5.6",
-    "@jupyterlab/ui-components": "^4.5.6",
-    "@lumino/disposable": "^2.1.5",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/view": "^6.43.15",
+    "@jupyterlab/application": "^4.7.0",
+    "@jupyterlab/apputils": "^4.8.0",
+    "@jupyterlab/codeeditor": "^4.7.0",
+    "@jupyterlab/pluginmanager": "^4.7.0",
+    "@jupyterlab/rendermime": "^4.7.0",
+    "@jupyterlab/settingeditor": "^4.7.0",
+    "@jupyterlab/settingregistry": "^4.7.0",
+    "@jupyterlab/statedb": "^4.7.0",
+    "@jupyterlab/translation": "^4.7.0",
+    "@jupyterlab/ui-components": "^4.7.0",
+    "@lumino/disposable": "^2.1.6",
     "react": "^18.2.0"
   },
   "devDependencies": {
     "rimraf": "~5.0.5",
-    "typescript": "~5.5.4"
+    "typescript": "~5.9.3"
   },
   "publishConfig": {
     "access": "public"
