@@ -152,14 +152,39 @@ def shapiroWilkNormalityTest(values=(1,2,3,4,5)):
     """!
     Normality test - Shapiro Wilk Test; where the null hypothesis = the values are normally distributed.
 
+    Constant numeric samples with at least three observations have an
+    undefined Shapiro-Wilk statistic and p-value, so this function returns
+    (NaN, NaN) for them. Other inputs are handled by scipy.stats.shapiro.
+
     Web reference: https://github.com/mauriceling/mauriceling.github.io/wiki/Shapiro-Wilk-test-for-normality
 
     Reference: 
         - Shapiro SS, Wilk MB. 1965. An analysis of variance test for normality (complete samples). Biometrika 52, 591-611.
 
     @param values tuple: A tuple of numeric values to calculate. Default = (1,2,3,4,5)
-    @return: (Z-score, p-value).
+    @return: (statistic, p-value).
     """
+    try:
+        sample_size = len(values)
+    except TypeError:
+        sample_size = 0
+
+    if sample_size >= 3:
+        try:
+            iterator = iter(values)
+            first_value = next(iterator)
+        except (TypeError, StopIteration):
+            pass
+        else:
+            try:
+                iter(first_value)
+            except TypeError:
+                try:
+                    if all(value == first_value for value in iterator):
+                        return (float("nan"), float("nan"))
+                except (TypeError, ValueError):
+                    pass
+
     result = stats.shapiro(values)
     return (result[0], result[1])
 

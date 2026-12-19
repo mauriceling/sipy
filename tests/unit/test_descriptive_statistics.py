@@ -97,15 +97,48 @@ def test_kurtosis_and_skew_are_independently_known():
     assert skew(values) == pytest.approx(0.0)
 
 
-def test_shapiro_wilk_known_and_constant_cases():
+def test_shapiro_wilk_known_nonconstant_sample():
     statistic, p_value = shapiroWilkNormalityTest([1, 2, 3, 4, 5])
 
     assert statistic == pytest.approx(0.986762155211559, rel=1e-6)
     assert p_value == pytest.approx(0.9671739349728582, rel=1e-6)
 
-    constant_statistic, constant_p_value = shapiroWilkNormalityTest([5, 5, 5, 5, 5])
-    assert constant_statistic == pytest.approx(1.0)
-    assert constant_p_value == pytest.approx(1.0)
+
+@pytest.mark.parametrize(
+    "values",
+    [[5, 5, 5, 5, 5], [-5, -5, -5, -5, -5], [0, 0, 0, 0, 0]],
+)
+def test_shapiro_wilk_constant_samples_return_nan_pair(values):
+    statistic, p_value = shapiroWilkNormalityTest(values)
+
+    assert np.isnan(statistic)
+    assert np.isnan(p_value)
+
+
+def test_shapiro_wilk_nan_input_preserves_scipy_result():
+    statistic, p_value = shapiroWilkNormalityTest([1, 2, np.nan, 4])
+
+    assert np.isnan(statistic)
+    assert np.isnan(p_value)
+
+
+@pytest.mark.parametrize("values", [[], [5], [5, 5]])
+def test_shapiro_wilk_insufficient_samples_preserve_scipy_result(values):
+    with pytest.warns(Warning):
+        statistic, p_value = shapiroWilkNormalityTest(values)
+
+    assert np.isnan(statistic)
+    assert np.isnan(p_value)
+
+
+def test_shapiro_wilk_propagates_scipy_exception_for_short_sample(monkeypatch):
+    def raise_insufficient_sample(values):
+        raise ValueError("insufficient observations")
+
+    monkeypatch.setattr("libsipy.base.stats.shapiro", raise_insufficient_sample)
+
+    with pytest.raises(ValueError, match="insufficient observations"):
+        shapiroWilkNormalityTest([5, 5])
 
 
 def test_jarque_bera_known_case():
