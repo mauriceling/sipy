@@ -1,0 +1,6 @@
+# Core runtime plus optional data and compatibility features.
+-r requirements-runtime.txt
+openpyxl
+fitter
+requests
+pytz

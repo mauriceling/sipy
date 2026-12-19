@@ -1,0 +1,7 @@
+# Direct dependencies required by SiPy's current eager-import architecture.
+numpy
+pandas
+scipy
+pingouin
+matplotlib
+seaborn

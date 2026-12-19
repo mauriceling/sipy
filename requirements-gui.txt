@@ -1,0 +1,3 @@
+# Core runtime plus the optional desktop GUI dependency.
+-r requirements-runtime.txt
+FreeSimpleGUI

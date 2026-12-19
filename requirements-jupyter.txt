@@ -1,0 +1,6 @@
+# Core runtime plus the complete SiPy Jupyter integration.
+-r requirements-runtime.txt
+IPython
+ipykernel
+jupyter_client
+JupyterLab

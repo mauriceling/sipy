@@ -85,10 +85,18 @@ The full regression command is:
 
 python -m pytest --disable-warnings --basetemp .pytest-temp
 
-Supported Conda test environments:
+Supported interpreter for the current development cycle: Python 3.13.13.
 
-- `sipy`: Python 3.14.2
-- `sipy313`: Python 3.13.13
+- Conda `sipy313` is the development reference during migration.
+- Bundled `portable_python` is the deployment reference.
+- Python 3.14 is no longer a supported target for this cycle.
+- Evaluate future Python versions during future release preparation.
+
+Authoritative direct dependency declarations are `requirements-runtime.txt`,
+`requirements-dev.txt`, `requirements-gui.txt`, `requirements-jupyter.txt`, and
+`requirements-optional.txt`. Existing Conda and pip environment snapshots are
+not authoritative dependency declarations. Exact environment locks will be
+established separately.
 
 Always report actual test results.
 
