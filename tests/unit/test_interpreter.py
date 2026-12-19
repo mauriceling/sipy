@@ -100,6 +100,23 @@ def test_keyword_value_preserves_additional_equals(shell):
     )
 
 
+@pytest.mark.parametrize(
+    "statement, positional, keywords",
+    [
+        ('demo "a=b"', ["a=b"], {}),
+        ("demo 'a=b'", ["a=b"], {}),
+        ('demo "a=b" \'c=d\'', ["a=b", "c=d"], {}),
+        ('demo "a=b" key="x=y"', ["a=b"], {"key": "x=y"}),
+        ("demo key=a=b", [], {"key": "a=b"}),
+        ('demo key="a=b"', [], {"key": "a=b"}),
+    ],
+)
+def test_equals_in_quoted_positional_and_keyword_arguments(shell, statement, positional, keywords):
+    shell.interpret(statement)
+
+    shell.command_processor.assert_called_once_with("demo", positional, keywords)
+
+
 def test_operator_is_normalized_to_lowercase(shell):
     shell.interpret("MIXEDCASE operand")
 

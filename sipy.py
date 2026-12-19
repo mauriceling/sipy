@@ -4506,8 +4506,11 @@ class SiPy_Shell(object):
                 result.append(''.join(current))
             return result
 
+        def is_quoted(value):
+            return len(value) >= 2 and value[0] in ('"', "'") and value[-1] == value[0]
+
         def unquote(value):
-            if len(value) >= 2 and value[0] in ('"', "'") and value[-1] == value[0]:
+            if is_quoted(value):
                 return value[1:-1]
             return value
 
@@ -4516,7 +4519,8 @@ class SiPy_Shell(object):
             op_dict = {}
             for op in operand:
                 op = op.strip()
-                if "=" not in op: op_list.append(unquote(op))
+                if is_quoted(op): op_list.append(unquote(op))
+                elif "=" not in op: op_list.append(op)
                 else:
                     key, value = op.split("=", 1)
                     op_dict[key.strip()] = unquote(value.strip())
