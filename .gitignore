@@ -139,5 +139,5 @@ Rplots.pdf
 *.SLogI
 *.SLogJ
 portable_python/Scripts/sipy-kernel-install.exe
-/.pytest-temp
+/.pytest*
 errors.txt
