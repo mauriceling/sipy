@@ -133,9 +133,16 @@ navigational guide, not a complete filesystem inventory.
 - `requirements-optional.txt` includes the core runtime requirements and
   dependencies for spreadsheet I/O, distribution fitting, selected plugins,
   and legacy timezone compatibility.
+- `requirements-dev.lock` pins and hashes the complete development/test
+  dependency graph for Windows x86-64 CPython 3.13.13.
+- `requirements-portable.in` combines the GUI, Jupyter, and optional feature
+  declarations for the portable deployment target.
+- `requirements-portable.lock` pins and hashes the complete portable feature
+  dependency graph for Windows x86-64 CPython 3.13.13.
 
 See `docs/dependency-management.md` for the dependency declarations, runtime
-roles, and the distinction between declarations and environment snapshots.
+roles, generated locks, and the distinction between declarations and
+environment snapshots.
 
 ## Documentation and project resources
 

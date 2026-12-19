@@ -62,9 +62,60 @@ direct dependency declarations. The untracked `requirements-sipy.txt` and
 `requirements-sipy313.txt` files, when present, are also pip inventory snapshots
 and do not replace the declarations above.
 
-Exact package versions and reproducible environment locks will be established
-in subsequent assignments after the direct declarations are reviewed. No
-runtime compatibility claim or lock is implied by these unpinned declarations.
+## Reproducible locks
+
+`requirements-dev.lock` and `requirements-portable.lock` are generated,
+hash-checked locks for Windows x86-64 with CPython 3.13.13. Both lock files
+pin the same six core runtime packages to the same versions. The development
+lock adds pytest and its dependencies. The portable lock adds the GUI, full
+Jupyter, and optional feature groups, and does not include pytest.
+`requirements-portable.in` combines those three feature declarations. The
+locks enumerate transitive dependencies as well as direct requirements and
+must be installed with pip's `--require-hashes` option.
+
+The locks were generated with pip-tools 7.7.0 from a tooling environment using
+CPython 3.13.13. The bundled portable runtime and the `sipy313` Conda
+environment both use CPython 3.13.13 on Windows x86-64. Keep pip-tools in the
+separate tooling environment; it is not a SiPy runtime or portable dependency.
+
+Pingouin is pinned to 0.5.5 in these locks because SiPy currently calls
+`pingouin.compute_effsize(..., eftype="eta-square")`. The newer installed
+versions 0.6.1 and 0.7.0 reject that spelling, while 0.5.5 accepts it. This is
+a compatibility constraint in the generated locks; the direct dependency
+declaration remains unpinned. Revisit the pin if SiPy's call or the supported
+Pingouin API changes.
+
+From the repository root, with pip-tools 7.7.0 available in the tooling
+environment, regenerate the locks with:
+
+```powershell
+pip-compile --resolver=backtracking --generate-hashes --strip-extras --upgrade --upgrade-package "pingouin==0.5.5" --output-file=requirements-dev.lock requirements-dev.txt
+pip-compile --resolver=backtracking --generate-hashes --strip-extras --upgrade --upgrade-package "pingouin==0.5.5" --constraint requirements-dev.lock --output-file=requirements-portable.lock requirements-portable.in
+```
+
+The development lock is compiled first so the portable lock can use it as a
+constraint: shared packages therefore stay version-aligned, while the
+portable lock resolves only packages required by its feature groups. Review
+the diff and verify both lock files with
+`python -m pip install --dry-run --require-hashes -r <lock-file>` using the
+corresponding target interpreter. Run `python -m pip check` in both target
+environments and run the test suite in the development environment after
+regeneration. To inspect parity for the six shared runtime packages from
+PowerShell, run:
+
+```powershell
+Select-String -Path requirements-dev.lock,requirements-portable.lock -Pattern '^(numpy|pandas|scipy|pingouin|matplotlib|seaborn)=='
+```
+
+Confirm that each package has the same pinned version in both files.
+Regenerate both locks whenever a direct declaration changes or the supported
+Python/platform target or compatibility constraints change.
+
+The locks are exact generated artifacts, not editable dependency declarations.
+The existing `conda_sipy_environment.txt` and `pip_sipy_environment.txt` are
+historical environment snapshots; the untracked `requirements-sipy.txt` and
+`requirements-sipy313.txt`, when present, are also inventory snapshots. None
+of these replaces the declarations or generated locks above.
 
 `installation.py` has not yet been redesigned to consume these declarations or
 to target the development and deployment interpreters explicitly. Do not treat
