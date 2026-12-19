@@ -141,3 +141,4 @@ Rplots.pdf
 portable_python/Scripts/sipy-kernel-install.exe
 /.pytest*
 errors.txt
+/portable_python_released
