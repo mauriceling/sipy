@@ -143,3 +143,4 @@ portable_python/Scripts/sipy-kernel-install.exe
 errors.txt
 /portable_python_released
 /test_results
+portable_python_packages_current.json
