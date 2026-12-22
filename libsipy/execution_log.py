@@ -267,6 +267,7 @@ def extract_history(filepath):
 
     history = data.get("history", {}) or {}
     results = data.get("result", {}) or {}
+    timestamps = data.get("timestamp", {}) or {}
 
     entries = []
     # Keys are typically numeric strings; sort by integer value
@@ -281,6 +282,7 @@ def extract_history(filepath):
             "index": int(k) if k.isdigit() else k,
             "command": history.get(k),
             "result": results.get(k),
+            "timestamp": timestamps.get(k),
         }
         entries.append(entry)
 

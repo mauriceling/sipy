@@ -91,11 +91,13 @@ def test_extract_history_json(tmp_path, execution_log_payload):
             "index": 1,
             "command": "let x be list 1,2,3",
             "result": "x = [1.0, 2.0, 3.0]",
+            "timestamp": "1;2026-12-18",
         },
         {
             "index": 2,
             "command": "mean arithmetic x",
             "result": "Arithmetic mean = 2.0",
+            "timestamp": "2;2026-12-18",
         },
     ]
 
@@ -106,9 +108,78 @@ def test_extract_history_ini(tmp_path, execution_log_payload):
 
     entries = extract_history(str(filepath))
 
-    assert [entry["index"] for entry in entries] == [1, 2]
-    assert entries[0]["command"] == "let x be list 1,2,3"
-    assert entries[1]["command"] == "mean arithmetic x"
+    assert entries == [
+        {
+            "index": 1,
+            "command": "let x be list 1,2,3",
+            "result": "x = [1.0, 2.0, 3.0]",
+            "timestamp": "1;2026-12-18",
+        },
+        {
+            "index": 2,
+            "command": "mean arithmetic x",
+            "result": "Arithmetic mean = 2.0",
+            "timestamp": "2;2026-12-18",
+        },
+    ]
+
+
+@pytest.mark.parametrize(
+    ("saver", "suffix"),
+    [
+        (save_execution_log_json, ".SLogJ"),
+        (save_execution_log_ini, ".SLogI"),
+    ],
+)
+def test_extract_history_missing_timestamp_is_none(
+    tmp_path, execution_log_payload, saver, suffix
+):
+    del execution_log_payload["timestamp"]["2"]
+    filepath = tmp_path / ("execution" + suffix)
+    saver(str(filepath), execution_log_payload)
+
+    entries = extract_history(str(filepath))
+
+    assert entries[0]["timestamp"] == "1;2026-12-18"
+    assert entries[1] == {
+        "index": 2,
+        "command": "mean arithmetic x",
+        "result": "Arithmetic mean = 2.0",
+        "timestamp": None,
+    }
+
+
+def test_extract_history_preserves_numeric_order_and_timestamp_association(
+    tmp_path, execution_log_payload
+):
+    execution_log_payload["history"]["10"] = "variance x"
+    execution_log_payload["result"]["10"] = "Variance = 1.0"
+    execution_log_payload["timestamp"]["10"] = "10;2026-12-18"
+    for section in ("history", "result", "timestamp"):
+        execution_log_payload[section] = {
+            key: execution_log_payload[section][key] for key in ("10", "2", "1")
+        }
+    filepath = tmp_path / "execution.SLogJ"
+    save_execution_log_json(str(filepath), execution_log_payload)
+
+    entries = extract_history(str(filepath))
+
+    assert [entry["index"] for entry in entries] == [1, 2, 10]
+    assert [entry["command"] for entry in entries] == [
+        "let x be list 1,2,3",
+        "mean arithmetic x",
+        "variance x",
+    ]
+    assert [entry["result"] for entry in entries] == [
+        "x = [1.0, 2.0, 3.0]",
+        "Arithmetic mean = 2.0",
+        "Variance = 1.0",
+    ]
+    assert [entry["timestamp"] for entry in entries] == [
+        "1;2026-12-18",
+        "2;2026-12-18",
+        "10;2026-12-18",
+    ]
 
 
 @pytest.mark.parametrize(
