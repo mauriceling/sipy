@@ -3,6 +3,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from libsipy.interpreter import TerminationRequest
 from sipy import SiPy_Shell
 
 
@@ -31,14 +32,35 @@ def test_cmd_script_executes_in_order_without_whitespace(shell):
     ]
 
 
-def test_cmd_script_stops_at_exact_exit(shell, capsys):
-    shell.interpret = Mock(return_value=None)
+def test_cmd_script_stops_at_termination_signal(shell, capsys):
+    shell.interpret = Mock(side_effect=[None, TerminationRequest()])
 
     result = shell.cmdScript(["first", " exit ", "second"])
 
     assert result == 0
-    shell.interpret.assert_called_once_with("first")
+    assert [call.args[0] for call in shell.interpret.call_args_list] == [
+        "first",
+        "exit",
+    ]
     assert "Command #1: first" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "statement",
+    ["exit", "quit", "exit()", "quit()", "  QUIT() ;  "],
+)
+def test_script_termination_forms_stop_subsequent_commands(shell, statement):
+    shell.interpret = SiPy_Shell.interpret.__get__(shell, SiPy_Shell)
+    shell.command_processor = Mock(return_value="done")
+
+    result = shell.cmdScript(["demo", statement, "demo-after-termination"])
+
+    assert result == 0
+    shell.command_processor.assert_called_once_with("demo", [], {})
+    assert shell.history == {"1": "demo", "2": statement.strip()}
+    assert shell.result == {"1": "done"}
+    assert set(shell.timestamp) == {"1", "2"}
+    assert shell.count == 3
 
 
 def test_cmd_script_none_return_does_not_stop_execution(shell):
@@ -292,6 +314,57 @@ def test_actual_interpreter_executes_expanded_commands_in_order(tmp_path, shell)
     shell.interpret('script execute file="%s"' % main)
 
     assert executed == ["citation", "copyright", "citation"]
+
+
+def test_termination_in_included_script_stops_calling_script(tmp_path, shell):
+    included = tmp_path / "included.sipy"
+    included.write_text("demo-included\nquit()\ndemo-included-after\n", encoding="utf-8")
+    main = tmp_path / "main.sipy"
+    main.write_text(
+        "demo-before\n@include included.sipy\ndemo-after\n", encoding="utf-8"
+    )
+    shell.interpret = SiPy_Shell.interpret.__get__(shell, SiPy_Shell)
+    shell.command_processor = Mock(return_value="done")
+
+    shell.runScript(str(main), "script_execute")
+
+    assert [call.args[0] for call in shell.command_processor.call_args_list] == [
+        "demo-before",
+        "demo-included",
+    ]
+    assert shell.history["3"] == "quit()"
+    assert "3" not in shell.result
+
+
+def test_termination_in_nested_script_invocation_stops_calling_script(tmp_path, shell):
+    inner = tmp_path / "inner.sipy"
+    inner.write_text("demo-inner\nexit\ndemo-inner-after\n", encoding="utf-8")
+    outer = tmp_path / "outer.sipy"
+    outer.write_text(
+        'script execute file="%s"\ndemo-outer-after\n' % inner,
+        encoding="utf-8",
+    )
+    shell.interpret = SiPy_Shell.interpret.__get__(shell, SiPy_Shell)
+    shell.command_processor = SiPy_Shell.command_processor.__get__(shell, SiPy_Shell)
+    shell.do_script = SiPy_Shell.do_script.__get__(shell, SiPy_Shell)
+    shell.runScript = SiPy_Shell.runScript.__get__(shell, SiPy_Shell)
+    shell.cmdScript = SiPy_Shell.cmdScript.__get__(shell, SiPy_Shell)
+    executed = []
+    original_command_processor = shell.command_processor
+
+    def recording_command_processor(operator, operand, kwargs):
+        if operator != "script":
+            executed.append(operator)
+            return "done"
+        return original_command_processor(operator, operand, kwargs)
+
+    shell.command_processor = recording_command_processor
+
+    shell.runScript(str(outer), "script_execute")
+
+    assert executed == ["demo-inner"]
+    assert shell.history["3"] == "exit"
+    assert "3" not in shell.result
 
 
 def test_script_merge_expands_same_directory_include(tmp_path, shell):

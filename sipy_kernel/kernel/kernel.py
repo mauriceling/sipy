@@ -289,6 +289,24 @@ class SiPyKernel(Kernel):
             self.sipy_shell = None
             self.sipy_ready = False
 
+    def _request_kernel_shutdown(self):
+        """Schedule this kernel's event loops to stop after the execute reply.
+
+        The short delay allows ipykernel to send the execute reply and idle
+        status before the kernel process exits. Only this kernel's shell and
+        control loops are stopped; the notebook server is unaffected.
+        """
+        loops = []
+        for stream in (
+            getattr(self, "control_stream", None),
+            getattr(self, "shell_stream", None),
+        ):
+            loop = getattr(stream, "io_loop", None)
+            if loop is not None and all(loop is not existing for existing in loops):
+                loops.append(loop)
+        for loop in loops:
+            loop.call_later(0.1, loop.stop)
+
     def do_execute(self, code, silent, store_history=True, user_expressions=None, allow_stdin=False):
         """
         Execute a block of code in the SiPy environment.
@@ -424,6 +442,8 @@ class SiPyKernel(Kernel):
                     print("Error: Invalid security format", file=sys.stderr)
             return None
 
+        from libsipy.interpreter import TerminationRequest
+
         result_container = {}
 
         def sipy_worker():
@@ -481,6 +501,13 @@ class SiPyKernel(Kernel):
                     result_container["stderr"] = result_container["stderr"][:self._max_output_size] + "\n... [stderr truncated]"
                     self._log.warning("Stderr output truncated to %d bytes", self._max_output_size)
                 result_container["exc"] = None
+            except TerminationRequest:
+                result_container["result"] = None
+                result_container["stdout"] = stdout_capture.getvalue()
+                result_container["stderr"] = stderr_capture.getvalue()
+                result_container["has_figures"] = len(plt.get_fignums()) > 0 if HAS_MATPLOTLIB else False
+                result_container["exc"] = None
+                result_container["termination_requested"] = True
             except SiPySecurityError as e:
                 # Format security error nicely without full traceback
                 security_msg = (
@@ -633,10 +660,14 @@ class SiPyKernel(Kernel):
                 self._send_matplotlib_figures()
 
         self._log.debug("Execution completed successfully")
+        payload = []
+        if result_container.get("termination_requested"):
+            payload = [{"source": "ask_exit", "keepkernel": False}]
+            self._request_kernel_shutdown()
         return {
             "status": "ok",
             "execution_count": self.execution_count,
-            "payload": [],
+            "payload": payload,
             "user_expressions": {}}
 
     def do_complete(self, code, cursor_pos):

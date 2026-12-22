@@ -39,7 +39,9 @@ from libsipy.interpreter import (
     CommandExecutionError,
     CommandParseError,
     SiPyInterpreterError,
+    TerminationRequest,
     UnknownCommandError,
+    is_termination_command,
     parse_command,
 )
 import libsipy
@@ -160,9 +162,7 @@ class SiPy_Shell(object):
         if statement == "citation": return self.do_citation()
         if statement == "copyright": return self.do_copyright()
         if statement == "credits": return self.do_credits()
-        if statement == "exit": return "exit"
         if statement == "license": return self.do_license()
-        if statement == "quit": return "exit"
         
     def error_message(self, code, msg):
         """!
@@ -4490,7 +4490,7 @@ class SiPy_Shell(object):
         def execute(command_name, handler):
             try:
                 return handler()
-            except SiPyInterpreterError:
+            except (SiPyInterpreterError, TerminationRequest):
                 raise
             except Exception as error:
                 raise CommandExecutionError(
@@ -4512,11 +4512,12 @@ class SiPy_Shell(object):
             normalized_statement = stripped_statement.lower()
             intercepted = {
                 "citation", "citation;", "copyright", "copyright;",
-                "credits", "credits;", "exit", "exit;", "license",
-                "license;", "quit", "quit;",
+                "credits", "credits;", "license", "license;",
             }
 
-            if normalized_statement in intercepted:
+            if is_termination_command(statement):
+                raise TerminationRequest()
+            elif normalized_statement in intercepted:
                 retR = execute(
                     normalized_statement,
                     lambda: self.intercept_processor(normalized_statement),
@@ -4556,11 +4557,12 @@ class SiPy_Shell(object):
         while True:
             statement = input("SiPy: %s %s " % (str(self.count), self.environment["prompt"])).strip() 
             if len(statement) == 0: pass
-            elif statement.lower() in ["exit", "exit()"]: return 0
             elif statement.startswith("#"): continue
             else:
                 try:
                     self.interpret(statement)
+                except TerminationRequest:
+                    return 0
                 except SiPyInterpreterError as error:
                     print("Error: %s" % error)
             print("")
@@ -4571,11 +4573,20 @@ class SiPy_Shell(object):
         
         @param script List: ordered list of commands in script to execute.
         """
-        for statement in script:
-            statement = statement.strip()
-            print('Command #%s: %s' % (str(self.count), statement))
-            if statement == 'exit': return 0
-            _ = self.interpret(statement)
+        script_depth = getattr(self, "_script_execution_depth", 0)
+        self._script_execution_depth = script_depth + 1
+        try:
+            for statement in script:
+                statement = statement.strip()
+                print('Command #%s: %s' % (str(self.count), statement))
+                try:
+                    _ = self.interpret(statement)
+                except TerminationRequest:
+                    if script_depth:
+                        raise
+                    return 0
+        finally:
+            self._script_execution_depth = script_depth
 
     def runScript(self, scriptfile, operation="script_execute"):
         """!
@@ -4754,14 +4765,15 @@ class SiPy_Shell(object):
             if event in (sg.WIN_CLOSED, "EXIT"): break
             elif event == "SEND":
                 statement = value["statement"].rstrip()
-                if statement.lower() == "exit": break
-                elif statement.startswith("#"): 
+                if statement.strip().startswith("#"): 
                     print("SiPy: %s %s %s" % (str(self.count), self.environment["prompt"], statement), flush=True)
                     print("")
-                elif not statement.startswith("#") and statement != "": 
+                elif statement.strip() != "": 
                     print("SiPy: %s %s %s" % (str(self.count), self.environment["prompt"], statement), flush=True)
                     try:
                         self.interpret(statement)
+                    except TerminationRequest:
+                        break
                     except SiPyInterpreterError as error:
                         print("Error: %s" % error)
                     print("")

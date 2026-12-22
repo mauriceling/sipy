@@ -9,7 +9,9 @@ from libsipy.interpreter import (
     CommandExecutionError,
     CommandParseError,
     SiPyInterpreterError,
+    TerminationRequest,
     UnknownCommandError,
+    is_termination_command,
 )
 from sipy import SiPy_Shell
 
@@ -170,34 +172,40 @@ def test_whitespace_only_statement_is_a_no_op(shell, capsys):
     assert capsys.readouterr().out == ""
 
 
-def test_exact_exit_returns_exit_and_does_not_progress_state(shell):
-    ret = shell.interpret("exit")
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "exit",
+        "quit",
+        "exit()",
+        "quit()",
+        "  EXIT  ",
+        "\tQuit()\t",
+        "exit;",
+        " quit() ; ",
+    ],
+)
+def test_termination_commands_raise_distinguishable_signal(shell, statement):
+    with pytest.raises(TerminationRequest):
+        shell.interpret(statement)
 
-    assert ret == "exit"
-    assert shell.history == {"1": "exit"}
-    assert shell.result == {"1": "exit"}
+    shell.command_processor.assert_not_called()
+    assert shell.history == {"1": statement}
+    assert shell.result == {}
     assert "1" in shell.timestamp
     assert shell.count == 2
 
 
-def test_exact_quit_returns_exit(shell):
-    ret = shell.interpret("quit")
-
-    assert ret == "exit"
-    assert shell.history == {"1": "quit"}
-    assert shell.result == {"1": "exit"}
-    assert "1" in shell.timestamp
-    assert shell.count == 2
+@pytest.mark.parametrize(
+    "statement",
+    ["exit now", "exit;;", "exit ()", "quit(argument)", "exiting"],
+)
+def test_non_termination_statements_are_not_recognised(statement):
+    assert not is_termination_command(statement)
 
 
-def test_exit_semicolon_is_not_treated_as_the_exit_shortcut(shell):
-    ret = shell.interpret("exit;")
-
-    assert ret is None
-    assert shell.history == {"1": "exit;"}
-    assert shell.result == {"1": None}
-    assert "1" in shell.timestamp
-    assert shell.count == 2
+def test_termination_signal_is_not_an_interpreter_error():
+    assert not issubclass(TerminationRequest, SiPyInterpreterError)
 
 
 def test_citation_dispatches_through_intercept_processor_and_records_result(shell, capsys):
@@ -381,29 +389,45 @@ def test_unmatched_quotes_raise_without_dispatch_and_shell_recovers(shell, state
 def test_command_line_loop_reports_typed_errors_and_continues(shell, monkeypatch, capsys):
     shell.header = Mock()
     shell.interpret = Mock(
-        side_effect=[UnknownCommandError("Unknown command: bad"), "done"]
+        side_effect=[
+            UnknownCommandError("Unknown command: bad"),
+            "done",
+            TerminationRequest(),
+        ]
     )
-    statements = iter(["bad", "demo", "exit"])
+    statements = iter(["bad", "demo", "exit", "demo-after-exit"])
     monkeypatch.setattr("builtins.input", lambda _prompt: next(statements))
 
     assert shell.cmdLoop() == 0
 
-    assert [call.args[0] for call in shell.interpret.call_args_list] == ["bad", "demo"]
+    assert [call.args[0] for call in shell.interpret.call_args_list] == [
+        "bad",
+        "demo",
+        "exit",
+    ]
     output = capsys.readouterr().out
     assert "Error: Unknown command: bad" in output
     assert "Traceback" not in output
 
 
-def test_gui_reports_typed_errors_and_continues(shell, monkeypatch, capsys):
+@pytest.mark.parametrize("statement", ["exit", "quit", "exit()", "quit()"])
+def test_command_line_loop_terminates_through_interpreter(
+    shell, monkeypatch, statement
+):
+    shell.header = Mock()
+    shell.interpret = Mock(side_effect=TerminationRequest())
+    statements = iter([statement, "demo-after-termination"])
+    monkeypatch.setattr("builtins.input", lambda _prompt: next(statements))
+
+    assert shell.cmdLoop() == 0
+
+    shell.interpret.assert_called_once_with(statement)
+
+
+def install_fake_gui(monkeypatch, events):
     class FakeWindow:
         def __init__(self):
-            self.events = iter(
-                [
-                    ("SEND", {"statement": "bad"}),
-                    ("SEND", {"statement": "demo"}),
-                    ("EXIT", {}),
-                ]
-            )
+            self.events = iter(events)
             self.closed = False
 
         def read(self):
@@ -425,6 +449,18 @@ def test_gui_reports_typed_errors_and_continues(shell, monkeypatch, capsys):
         Window=Mock(return_value=window),
     )
     monkeypatch.setitem(sys.modules, "FreeSimpleGUI", fake_gui)
+    return window
+
+
+def test_gui_reports_typed_errors_and_continues(shell, monkeypatch, capsys):
+    window = install_fake_gui(
+        monkeypatch,
+        [
+            ("SEND", {"statement": "bad"}),
+            ("SEND", {"statement": "demo"}),
+            ("EXIT", {}),
+        ],
+    )
     shell.interpret = Mock(
         side_effect=[UnknownCommandError("Unknown command: bad"), "done"]
     )
@@ -436,3 +472,20 @@ def test_gui_reports_typed_errors_and_continues(shell, monkeypatch, capsys):
     output = capsys.readouterr().out
     assert "Error: Unknown command: bad" in output
     assert "Traceback" not in output
+
+
+@pytest.mark.parametrize("statement", ["exit", "quit", "exit()", "quit()"])
+def test_gui_terminates_through_interpreter(shell, monkeypatch, statement):
+    window = install_fake_gui(
+        monkeypatch,
+        [
+            ("SEND", {"statement": statement}),
+            ("SEND", {"statement": "demo-after-termination"}),
+        ],
+    )
+    shell.interpret = Mock(side_effect=TerminationRequest())
+
+    shell.basic_gui()
+
+    shell.interpret.assert_called_once_with(statement)
+    assert window.closed

@@ -17,6 +17,27 @@ class CommandExecutionError(SiPyInterpreterError):
     """Raised when a recognized command fails during execution."""
 
 
+class TerminationRequest(Exception):
+    """Signal that the current SiPy session or script should terminate.
+
+    This is deliberately not a SiPyInterpreterError: termination is a
+    control-flow request for the hosting frontend, not a command failure.
+    """
+
+
+_TERMINATION_COMMANDS = {"exit", "quit", "exit()", "quit()"}
+
+
+def is_termination_command(statement) -> bool:
+    """Return whether a statement is a recognised termination command."""
+    if not isinstance(statement, str):
+        return False
+    normalized = statement.strip().lower()
+    if normalized.endswith(";"):
+        normalized = normalized[:-1].rstrip()
+    return normalized in _TERMINATION_COMMANDS
+
+
 def _tokenize(statement: str) -> list[str]:
     """Split a command into raw argument tokens, retaining quotation syntax."""
     tokens: list[str] = []
