@@ -332,8 +332,14 @@ def test_termination_in_included_script_stops_calling_script(tmp_path, shell):
         "demo-before",
         "demo-included",
     ]
-    assert shell.history["3"] == "quit()"
-    assert "3" not in shell.result
+    assert shell.history == {
+        "1": "demo-before",
+        "2": "demo-included",
+        "3": "quit()",
+    }
+    assert shell.result == {"1": "done", "2": "done"}
+    assert set(shell.timestamp) == {"1", "2", "3"}
+    assert shell.count == 4
 
 
 def test_termination_in_nested_script_invocation_stops_calling_script(tmp_path, shell):
@@ -363,8 +369,57 @@ def test_termination_in_nested_script_invocation_stops_calling_script(tmp_path, 
     shell.runScript(str(outer), "script_execute")
 
     assert executed == ["demo-inner"]
-    assert shell.history == {"1": "demo-inner", "2": "exit"}
-    assert shell.result == {"1": "done"}
+    assert shell.history == {
+        "1": 'script execute file="%s"' % inner,
+        "2": "demo-inner",
+        "3": "exit",
+    }
+    assert shell.result == {"2": "done"}
+    assert set(shell.timestamp) == {"1", "2", "3"}
+    assert shell.count == 4
+
+
+def test_multiple_nested_script_commands_receive_unique_identifiers(tmp_path, shell):
+    inner = tmp_path / "inner.sipy"
+    inner.write_text("demo-one\ndemo-two\n", encoding="utf-8")
+    outer = tmp_path / "outer.sipy"
+    outer.write_text(
+        'script execute file="%s"\ndemo-outer-after\n' % inner,
+        encoding="utf-8",
+    )
+    shell.interpret = SiPy_Shell.interpret.__get__(shell, SiPy_Shell)
+    shell.command_processor = SiPy_Shell.command_processor.__get__(shell, SiPy_Shell)
+    shell.do_script = SiPy_Shell.do_script.__get__(shell, SiPy_Shell)
+    shell.runScript = SiPy_Shell.runScript.__get__(shell, SiPy_Shell)
+    shell.cmdScript = SiPy_Shell.cmdScript.__get__(shell, SiPy_Shell)
+    executed = []
+    original_command_processor = shell.command_processor
+
+    def recording_command_processor(operator, operand, kwargs):
+        if operator != "script":
+            executed.append(operator)
+            return "%s-result" % operator
+        return original_command_processor(operator, operand, kwargs)
+
+    shell.command_processor = recording_command_processor
+
+    shell.runScript(str(outer), "script_execute")
+
+    assert executed == ["demo-one", "demo-two", "demo-outer-after"]
+    assert shell.history == {
+        "1": 'script execute file="%s"' % inner,
+        "2": "demo-one",
+        "3": "demo-two",
+        "4": "demo-outer-after",
+    }
+    assert shell.result == {
+        "1": ["demo-one", "demo-two"],
+        "2": "demo-one-result",
+        "3": "demo-two-result",
+        "4": "demo-outer-after-result",
+    }
+    assert set(shell.timestamp) == {"1", "2", "3", "4"}
+    assert shell.count == 5
 
 
 def test_script_merge_expands_same_directory_include(tmp_path, shell):

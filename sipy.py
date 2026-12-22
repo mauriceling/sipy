@@ -4501,6 +4501,9 @@ class SiPy_Shell(object):
             return None
 
         command_id = str(self.count)
+        self.count = self.count + 1
+        previous_command_id = getattr(self, "_active_command_id", None)
+        self._active_command_id = command_id
         self.history[command_id] = statement
         try:
             timing_enabled = self.environment.get("timing", False)
@@ -4536,18 +4539,26 @@ class SiPy_Shell(object):
                     operator,
                     lambda: self.command_processor(operator, operands, kwargs),
                 )
-
-            self.result[str(self.count)] = retR
+            if (
+                operator.lower() == "environment"
+                and operands
+                and operands[0].lower() == "load"
+                and isinstance(retR, str)
+                and retR.startswith("Environment loaded from ")
+            ):
+                command_id = str(self.count)
+                self.count += 1
+                self.history[command_id] = statement
+            self.result[command_id] = retR
             if start_time is not None:
                 elapsed_time = time.time() - start_time
                 print(f"The code executed in {elapsed_time:.5f} seconds")
             return retR
         finally:
-            timestamp_id = str(self.count)
-            self.timestamp[timestamp_id] = ";".join(
+            self.timestamp[command_id] = ";".join(
                 [str(time.time()), str(datetime.datetime.now())]
             )
-            self.count += 1
+            self._active_command_id = previous_command_id
 
     def cmdLoop(self):
         """!

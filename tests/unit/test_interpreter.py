@@ -283,6 +283,31 @@ def test_history_result_and_counter_progress_across_successful_commands(shell):
     assert shell.count == 3
 
 
+def test_nested_interpreted_commands_receive_unique_identifiers(shell):
+    def process(operator, operand, kwargs):
+        if operator == "outer":
+            assert shell.interpret("inner-one") == "inner-one-result"
+            assert shell.interpret("inner-two") == "inner-two-result"
+            return "outer-result"
+        return "%s-result" % operator
+
+    shell.command_processor = Mock(side_effect=process)
+
+    assert shell.interpret("outer") == "outer-result"
+    assert shell.history == {
+        "1": "outer",
+        "2": "inner-one",
+        "3": "inner-two",
+    }
+    assert shell.result == {
+        "1": "outer-result",
+        "2": "inner-one-result",
+        "3": "inner-two-result",
+    }
+    assert set(shell.timestamp) == {"1", "2", "3"}
+    assert shell.count == 4
+
+
 def test_interpret_uses_public_parser(monkeypatch, shell):
     parser = Mock(return_value=("demo", ["one"], {"key": "two"}))
     monkeypatch.setattr(sipy_module, "parse_command", parser)
