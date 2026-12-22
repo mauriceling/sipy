@@ -4519,7 +4519,8 @@ class SiPy_Shell(object):
                 "citation", "citation;", "copyright", "copyright;",
                 "credits", "credits;", "license", "license;",
             }
-
+            operator = None
+            operands = []
             if is_termination_command(statement):
                 raise TerminationRequest()
             elif normalized_statement in intercepted:
@@ -4542,7 +4543,8 @@ class SiPy_Shell(object):
                     lambda: self.command_processor(operator, operands, kwargs),
                 )
             if (
-                operator.lower() == "environment"
+                operator is not None
+                and operator.lower() == "environment"
                 and operands
                 and operands[0].lower() == "load"
                 and isinstance(retR, str)
