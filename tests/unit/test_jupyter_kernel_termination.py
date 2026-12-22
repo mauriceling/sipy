@@ -30,8 +30,9 @@ def kernel():
     instance._max_output_size = 1048576
     instance._security_enabled = True
     instance._exec_timeout = 5
-    instance.control_stream = SimpleNamespace(io_loop=Mock())
-    instance.shell_stream = SimpleNamespace(io_loop=Mock())
+    instance.control_stream = None
+    instance.shell_stream = None
+    instance._request_kernel_shutdown = Mock()
     return instance
 
 
@@ -41,8 +42,7 @@ def test_termination_requests_kernel_shutdown(kernel, statement):
 
     assert reply["status"] == "ok"
     assert reply["payload"] == [{"source": "ask_exit", "keepkernel": False}]
-    for stream in (kernel.control_stream, kernel.shell_stream):
-        stream.io_loop.call_later.assert_called_once_with(0.1, stream.io_loop.stop)
+    kernel._request_kernel_shutdown.assert_called_once_with()
     kernel.sipy_shell.command_processor.assert_not_called()
     assert kernel.sipy_shell.history == {"1": statement}
     assert kernel.sipy_shell.result == {}
@@ -53,6 +53,7 @@ def test_termination_stops_subsequent_lines_in_cell(kernel):
 
     assert reply["status"] == "ok"
     assert reply["payload"] == [{"source": "ask_exit", "keepkernel": False}]
+    kernel._request_kernel_shutdown.assert_called_once_with()
     kernel.sipy_shell.command_processor.assert_called_once_with("demo", [], {})
 
 
@@ -65,5 +66,18 @@ def test_ordinary_cells_continue_without_kernel_shutdown(kernel):
     assert second_reply["status"] == "ok"
     assert second_reply["payload"] == []
     assert kernel.sipy_shell.command_processor.call_count == 2
-    kernel.control_stream.io_loop.call_later.assert_not_called()
-    kernel.shell_stream.io_loop.call_later.assert_not_called()
+    kernel._request_kernel_shutdown.assert_not_called()
+
+
+def test_request_kernel_shutdown_schedules_both_event_loops():
+    control_loop = Mock()
+    shell_loop = Mock()
+    fake_kernel = SimpleNamespace(
+        control_stream=SimpleNamespace(io_loop=control_loop),
+        shell_stream=SimpleNamespace(io_loop=shell_loop),
+    )
+
+    SiPyKernel._request_kernel_shutdown(fake_kernel)
+
+    control_loop.call_later.assert_called_once_with(0.1, control_loop.stop)
+    shell_loop.call_later.assert_called_once_with(0.1, shell_loop.stop)

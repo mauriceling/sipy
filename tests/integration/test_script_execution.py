@@ -363,8 +363,8 @@ def test_termination_in_nested_script_invocation_stops_calling_script(tmp_path, 
     shell.runScript(str(outer), "script_execute")
 
     assert executed == ["demo-inner"]
-    assert shell.history["3"] == "exit"
-    assert "3" not in shell.result
+    assert shell.history == {"1": "demo-inner", "2": "exit"}
+    assert shell.result == {"1": "done"}
 
 
 def test_script_merge_expands_same_directory_include(tmp_path, shell):
