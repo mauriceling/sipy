@@ -3,7 +3,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from libsipy.interpreter import TerminationRequest
+from libsipy.interpreter import CommandExecutionError, TerminationRequest
 from sipy import SiPy_Shell
 
 
@@ -61,6 +61,41 @@ def test_script_termination_forms_stop_subsequent_commands(shell, statement):
     assert shell.result == {"1": "done"}
     assert set(shell.timestamp) == {"1", "2"}
     assert shell.count == 3
+
+
+def test_script_failure_is_fail_fast_bookkept_and_recoverable(shell):
+    original_error = ValueError("script boom")
+    executed = []
+
+    def process(operator, operand, kwargs):
+        executed.append(operator)
+        if operator == "demo-fail":
+            raise original_error
+        return "%s-result" % operator
+
+    shell.interpret = SiPy_Shell.interpret.__get__(shell, SiPy_Shell)
+    shell.command_processor = Mock(side_effect=process)
+
+    with pytest.raises(CommandExecutionError, match="demo-fail") as error:
+        shell.cmdScript(["demo-before", "demo-fail", "demo-after"])
+
+    assert error.value.__cause__ is original_error
+    assert executed == ["demo-before", "demo-fail"]
+    assert shell.history == {"1": "demo-before", "2": "demo-fail"}
+    assert shell.result == {"1": "demo-before-result"}
+    assert set(shell.timestamp) == {"1", "2"}
+    assert shell.count == 3
+    assert shell._script_execution_depth == 0
+    assert shell._active_command_id is None
+
+    assert shell.interpret("demo-recovery") == "demo-recovery-result"
+    assert executed == ["demo-before", "demo-fail", "demo-recovery"]
+    assert shell.history["3"] == "demo-recovery"
+    assert shell.result["3"] == "demo-recovery-result"
+    assert set(shell.timestamp) == {"1", "2", "3"}
+    assert shell.count == 4
+    assert shell._script_execution_depth == 0
+    assert shell._active_command_id is None
 
 
 def test_cmd_script_none_return_does_not_stop_execution(shell):
@@ -420,6 +455,62 @@ def test_multiple_nested_script_commands_receive_unique_identifiers(tmp_path, sh
     }
     assert set(shell.timestamp) == {"1", "2", "3", "4"}
     assert shell.count == 5
+
+
+def test_nested_script_failure_propagates_and_interpreter_recovers(tmp_path, shell):
+    inner = tmp_path / "inner.sipy"
+    inner.write_text("demo-inner\ndemo-fail\ndemo-inner-after\n", encoding="utf-8")
+    outer = tmp_path / "outer.sipy"
+    outer.write_text(
+        'script execute file="%s"\ndemo-outer-after\n' % inner,
+        encoding="utf-8",
+    )
+    recovery = tmp_path / "recovery.sipy"
+    recovery.write_text("demo-recovery\n", encoding="utf-8")
+    shell.interpret = SiPy_Shell.interpret.__get__(shell, SiPy_Shell)
+    shell.command_processor = SiPy_Shell.command_processor.__get__(shell, SiPy_Shell)
+    shell.do_script = SiPy_Shell.do_script.__get__(shell, SiPy_Shell)
+    shell.runScript = SiPy_Shell.runScript.__get__(shell, SiPy_Shell)
+    shell.cmdScript = SiPy_Shell.cmdScript.__get__(shell, SiPy_Shell)
+    original_error = ValueError("nested boom")
+    executed = []
+    original_command_processor = shell.command_processor
+
+    def recording_command_processor(operator, operand, kwargs):
+        if operator != "script":
+            executed.append(operator)
+            if operator == "demo-fail":
+                raise original_error
+            return "%s-result" % operator
+        return original_command_processor(operator, operand, kwargs)
+
+    shell.command_processor = recording_command_processor
+
+    with pytest.raises(CommandExecutionError, match="demo-fail") as error:
+        shell.runScript(str(outer), "script_execute")
+
+    assert error.value.__cause__ is original_error
+    assert executed == ["demo-inner", "demo-fail"]
+    assert shell.history == {
+        "1": 'script execute file="%s"' % inner,
+        "2": "demo-inner",
+        "3": "demo-fail",
+    }
+    assert shell.result == {"2": "demo-inner-result"}
+    assert set(shell.timestamp) == {"1", "2", "3"}
+    assert shell.count == 4
+    assert shell._script_execution_depth == 0
+    assert shell._active_command_id is None
+
+    shell.runScript(str(recovery), "script_execute")
+
+    assert executed == ["demo-inner", "demo-fail", "demo-recovery"]
+    assert shell.history["4"] == "demo-recovery"
+    assert shell.result["4"] == "demo-recovery-result"
+    assert set(shell.timestamp) == {"1", "2", "3", "4"}
+    assert shell.count == 5
+    assert shell._script_execution_depth == 0
+    assert shell._active_command_id is None
 
 
 def test_script_merge_expands_same_directory_include(tmp_path, shell):
