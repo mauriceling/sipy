@@ -1514,7 +1514,9 @@ class SiPy_Shell(object):
             normality kurtosis data=z
             environment save name=wspace format=json
             """
-            env = {"count": self.count, "environment": self.environment, "history": self.history, "data": self.data, "result": self.result, "timestamp": self.timestamp}
+            active_command_id = getattr(self, "_active_command_id", None)
+            saved_count = int(active_command_id) if active_command_id is not None else self.count
+            env = {"count": saved_count, "environment": self.environment, "history": self.history, "data": self.data, "result": self.result, "timestamp": self.timestamp}
             name = kwargs.get("name", "workspace")
             fmat = str(kwargs.get("format", "ini")).lower()
             if fmat not in ("ini", "json"):
@@ -4546,9 +4548,7 @@ class SiPy_Shell(object):
                 and isinstance(retR, str)
                 and retR.startswith("Environment loaded from ")
             ):
-                command_id = str(self.count)
                 self.count += 1
-                self.history[command_id] = statement
             self.result[command_id] = retR
             if start_time is not None:
                 elapsed_time = time.time() - start_time

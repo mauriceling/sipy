@@ -144,3 +144,4 @@ errors.txt
 /portable_python_released
 /test_results
 portable_python_packages_current.json
+*.patch
