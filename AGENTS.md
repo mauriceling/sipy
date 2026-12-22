@@ -136,6 +136,12 @@ Phase 1.2: Interpreter reliability. PARTIALLY COMPLETE.
 
 Phase 1.3: Script execution reliability. PARTIALLY COMPLETE.
 
+MUSE-07 file encoding and script argument validation is implemented:
+script files are read as UTF-8 with optional BOM, merged scripts are written
+as UTF-8 without a BOM, and `script execute`, `script merge` and `script read`
+arguments are validated with `CommandParseError`. Authoritative focused and
+complete-suite validation of MUSE-07 remains pending.
+
 Phase 1.4: NOT STARTED.
 
 Phase 1.5: NOT STARTED.

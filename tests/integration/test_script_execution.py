@@ -3,7 +3,11 @@ from unittest.mock import Mock
 
 import pytest
 
-from libsipy.interpreter import CommandExecutionError, TerminationRequest
+from libsipy.interpreter import (
+    CommandExecutionError,
+    CommandParseError,
+    TerminationRequest,
+)
 from sipy import SiPy_Shell
 
 
@@ -361,7 +365,9 @@ def test_termination_in_included_script_stops_calling_script(tmp_path, shell):
     shell.interpret = SiPy_Shell.interpret.__get__(shell, SiPy_Shell)
     shell.command_processor = Mock(return_value="done")
 
-    shell.runScript(str(main), "script_execute")
+    result = shell.runScript(str(main), "script_execute")
+
+    assert result == 0
 
     assert [call.args[0] for call in shell.command_processor.call_args_list] == [
         "demo-before",
@@ -539,3 +545,153 @@ def test_script_merge_expands_same_directory_include(tmp_path, shell):
     assert result[-1] == f"# End script file: {parent}"
     shell.cmdScript.assert_not_called()
     shell.interpret.assert_not_called()
+
+
+def test_execute_utf8_script_with_non_ascii_characters(tmp_path, shell):
+    script = tmp_path / "utf8.sipy"
+    script.write_text("demo-π\ndemo-中文\n", encoding="utf-8")
+    shell.cmdScript = Mock(return_value=None)
+
+    result = shell.runScript(str(script), "script_execute")
+
+    assert result == ["demo-π", "demo-中文"]
+    shell.cmdScript.assert_called_once_with(["demo-π", "demo-中文"])
+
+
+def test_execute_utf8_script_with_bom(tmp_path, shell):
+    script = tmp_path / "bom.sipy"
+    script.write_bytes("\ufeffdemo-π\ndemo-after\n".encode("utf-8"))
+    shell.cmdScript = Mock(return_value=None)
+
+    result = shell.runScript(str(script), "script_execute")
+
+    assert result == ["demo-π", "demo-after"]
+    shell.cmdScript.assert_called_once_with(["demo-π", "demo-after"])
+
+
+def test_execute_included_utf8_script_with_bom(tmp_path, shell):
+    included = tmp_path / "included.sipy"
+    included.write_bytes("\ufeffdemo-included-中文\n".encode("utf-8"))
+    main = tmp_path / "main.sipy"
+    main.write_text("demo-before\n@include included.sipy\ndemo-after\n", encoding="utf-8")
+    shell.cmdScript = Mock(return_value=None)
+
+    result = shell.runScript(str(main), "script_execute")
+
+    assert result == ["demo-before", "demo-included-中文", "demo-after"]
+    shell.cmdScript.assert_called_once_with(result)
+
+
+def test_script_read_utf8_script_with_bom(tmp_path, shell):
+    script = tmp_path / "read.sipy"
+    script.write_bytes("\ufeffdemo-π\n demo-中文 \n".encode("utf-8"))
+    shell.do_script = SiPy_Shell.do_script.__get__(shell, SiPy_Shell)
+    shell.runScript = SiPy_Shell.runScript.__get__(shell, SiPy_Shell)
+
+    result = shell.do_script(["read"], {"file": str(script)})
+
+    assert result == ["demo-π", "demo-中文"]
+
+
+def test_script_merge_utf8_output_has_no_bom(tmp_path, shell):
+    included = tmp_path / "included.sipy"
+    included.write_bytes("\ufeffdemo-included-中文\n".encode("utf-8"))
+    main = tmp_path / "main.sipy"
+    main.write_bytes("\ufeffdemo-main-π\n@include included.sipy\n".encode("utf-8"))
+    output = tmp_path / "merged.sipy"
+    shell.do_script = SiPy_Shell.do_script.__get__(shell, SiPy_Shell)
+    shell.runScript = SiPy_Shell.runScript.__get__(shell, SiPy_Shell)
+
+    result = shell.do_script(
+        ["merge"], {"file": str(main), "output": str(output)}
+    )
+
+    output_bytes = output.read_bytes()
+    assert not output_bytes.startswith("\ufeff".encode("utf-8"))
+    assert output_bytes.decode("utf-8").splitlines() == result
+    assert "demo-main-π" in result
+    assert "demo-included-中文" in result
+    assert not any("\ufeff" in line for line in result)
+
+
+@pytest.mark.parametrize(
+    "operand,kwargs",
+    [
+        ([], {}),
+        (["execute"], {}),
+        (["read"], {}),
+        (["merge"], {}),
+        (["merge", "input.sipy"], {}),
+        (["merge"], {"file": "input.sipy"}),
+        (["merge"], {"output": "output.sipy"}),
+        (["execute", "input.sipy", "extra"], {}),
+        (["read", "input.sipy", "extra"], {}),
+        (["merge", "input.sipy", "output.sipy", "extra"], {}),
+        (["execute"], {"file": "input.sipy", "output": "output.sipy"}),
+        (["read"], {"filename": "input.sipy"}),
+        (["merge"], {"file": "input.sipy", "output": "output.sipy", "extra": "x"}),
+        (["execute", "input.sipy"], {"file": "other.sipy"}),
+        (["read", "input.sipy"], {"file": "other.sipy"}),
+        (
+            ["merge", "input.sipy", "output.sipy"],
+            {"file": "input.sipy", "output": "output.sipy"},
+        ),
+        (["execute", ""], {}),
+        (["read", "   "], {}),
+        (["execute"], {"file": ""}),
+        (["merge", "", "output.sipy"], {}),
+        (["merge", "input.sipy", ""], {}),
+        (["merge"], {"file": "", "output": "output.sipy"}),
+        (["merge"], {"file": "input.sipy", "output": "   "}),
+    ],
+)
+def test_do_script_rejects_invalid_arguments(shell, operand, kwargs):
+    shell.do_script = SiPy_Shell.do_script.__get__(shell, SiPy_Shell)
+    shell.runScript = Mock()
+
+    with pytest.raises(CommandParseError):
+        shell.do_script(operand, kwargs)
+
+    shell.runScript.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "operand,kwargs,operation",
+    [
+        (["execute", "input.sipy"], {}, "script_execute"),
+        (["execute"], {"file": "input.sipy"}, "script_execute"),
+        (["read", "input.sipy"], {}, "script_read"),
+        (["read"], {"file": "input.sipy"}, "script_read"),
+    ],
+)
+def test_do_script_valid_execute_and_read_forms(
+    shell, operand, kwargs, operation
+):
+    shell.do_script = SiPy_Shell.do_script.__get__(shell, SiPy_Shell)
+    shell.runScript = Mock(return_value="script-result")
+
+    result = shell.do_script(operand, kwargs)
+
+    assert result == "script-result"
+    shell.runScript.assert_called_once_with(os.path.abspath("input.sipy"), operation)
+
+
+@pytest.mark.parametrize("use_keywords", [False, True])
+def test_do_script_valid_merge_forms(tmp_path, shell, use_keywords):
+    script = tmp_path / "input.sipy"
+    output = tmp_path / "output.sipy"
+    shell.do_script = SiPy_Shell.do_script.__get__(shell, SiPy_Shell)
+    shell.runScript = Mock(return_value=["merged-π"])
+
+    if use_keywords:
+        result = shell.do_script(
+            ["merge"], {"file": str(script), "output": str(output)}
+        )
+    else:
+        result = shell.do_script(["merge", str(script), str(output)], {})
+
+    assert result == ["merged-π"]
+    shell.runScript.assert_called_once_with(str(script), "script_merge")
+    output_bytes = output.read_bytes()
+    assert not output_bytes.startswith("\ufeff".encode("utf-8"))
+    assert output_bytes.decode("utf-8").splitlines() == ["merged-π"]

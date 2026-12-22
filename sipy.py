@@ -3726,38 +3726,93 @@ class SiPy_Shell(object):
 
         @return: String containing results of command execution
         """
+        if not operand:
+            raise CommandParseError("Missing script sub-operation")
+
         option = operand[0].lower()
-        if option.lower() in ["execute"]:
-            if "file" not in kwargs:
-                scriptfile = operand[1].strip()
-            else:
+        if option not in ["execute", "merge", "read"]:
+            return "Unknown sub-operation: %s" % option
+
+        positional = operand[1:]
+        if option in ["execute", "read"]:
+            if positional and kwargs:
+                raise CommandParseError(
+                    "Conflicting positional and keyword arguments for script %s"
+                    % option
+                )
+            if len(positional) > 1:
+                raise CommandParseError(
+                    "Unexpected positional argument for script %s: %s"
+                    % (option, positional[1])
+                )
+            unexpected_kwargs = sorted(set(kwargs) - {"file"})
+            if unexpected_kwargs:
+                raise CommandParseError(
+                    "Unexpected keyword argument for script %s: %s"
+                    % (option, unexpected_kwargs[0])
+                )
+            if positional:
+                scriptfile = positional[0].strip()
+            elif "file" in kwargs:
                 scriptfile = kwargs["file"]
+            else:
+                raise CommandParseError(
+                    "Missing script filename for script %s" % option
+                )
+            if not isinstance(scriptfile, str) or not scriptfile.strip():
+                raise CommandParseError(
+                    "Empty script filename for script %s" % option
+                )
+
             scriptfile = os.path.abspath(scriptfile)
             print(scriptfile)
-            retR = self.runScript(scriptfile, "script_execute")
-        elif option.lower() in ["merge"]:
-            if "file" not in kwargs:
-                scriptfile = operand[1].strip()
-                outputfile = operand[2].strip()
+            operation = "script_execute" if option == "execute" else "script_read"
+            retR = self.runScript(scriptfile, operation)
+        else:
+            if positional and kwargs:
+                raise CommandParseError(
+                    "Conflicting positional and keyword arguments for script merge"
+                )
+            if len(positional) > 2:
+                raise CommandParseError(
+                    "Unexpected positional argument for script merge: %s"
+                    % positional[2]
+                )
+            unexpected_kwargs = sorted(set(kwargs) - {"file", "output"})
+            if unexpected_kwargs:
+                raise CommandParseError(
+                    "Unexpected keyword argument for script merge: %s"
+                    % unexpected_kwargs[0]
+                )
+            if positional:
+                if len(positional) < 2:
+                    raise CommandParseError(
+                        "Missing merge output filename for script merge"
+                    )
+                scriptfile = positional[0].strip()
+                outputfile = positional[1].strip()
             else:
+                if "file" not in kwargs:
+                    raise CommandParseError(
+                        "Missing script filename for script merge"
+                    )
+                if "output" not in kwargs:
+                    raise CommandParseError(
+                        "Missing merge output filename for script merge"
+                    )
                 scriptfile = kwargs["file"]
                 outputfile = kwargs["output"]
+            if not isinstance(scriptfile, str) or not scriptfile.strip():
+                raise CommandParseError("Empty script filename for script merge")
+            if not isinstance(outputfile, str) or not outputfile.strip():
+                raise CommandParseError("Empty merge output filename for script merge")
+
             scriptfile = os.path.abspath(scriptfile)
             print(scriptfile)
             retR = self.runScript(scriptfile, "script_merge")
-            f = open(os.path.abspath(outputfile), "w")
-            for line in retR: f.write(line + "\n")
-            f.close()
-        elif option.lower() in ["read"]:
-            if "file" not in kwargs:
-                scriptfile = operand[1].strip()
-            else:
-                scriptfile = kwargs["file"]
-            scriptfile = os.path.abspath(scriptfile)
-            print(scriptfile)
-            retR = self.runScript(scriptfile, "script_read")
-        else: 
-            retR = "Unknown sub-operation: %s" % operand[0].lower()
+            with open(os.path.abspath(outputfile), "w", encoding="utf-8") as f:
+                for line in retR:
+                    f.write(line + "\n")
         # print(retR)
         return retR
 
@@ -4667,7 +4722,7 @@ class SiPy_Shell(object):
                 chain = active_files + [normalized_file]
                 raise ValueError("Circular @include detected: %s" % " -> ".join(chain))
 
-            with open(current_file, "r") as script_file:
+            with open(current_file, "r", encoding="utf-8-sig") as script_file:
                 script = [line.strip() for line in script_file.readlines()]
             script = [
                 "# Start script file: %s" % current_file
@@ -4719,7 +4774,7 @@ class SiPy_Shell(object):
             print("")
             print("Reading script file: %s" % scriptfile)
             print("")
-            with open(scriptfile, "r") as script_file:
+            with open(scriptfile, "r", encoding="utf-8-sig") as script_file:
                 script = script_file.readlines()
             script = [x.strip() for x in script]
             for line in script: print(line)
