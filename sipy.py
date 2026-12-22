@@ -4548,6 +4548,7 @@ class SiPy_Shell(object):
                 and isinstance(retR, str)
                 and retR.startswith("Environment loaded from ")
             ):
+                command_id = str(self.count)
                 self.count += 1
             self.result[command_id] = retR
             if start_time is not None:
