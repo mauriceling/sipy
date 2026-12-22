@@ -4706,7 +4706,9 @@ class SiPy_Shell(object):
             fullscript = [x for x in fullscript if x != ""]
             fullscript = [x for x in fullscript 
                           if not x.strip().startswith('#')]
-            self.cmdScript(fullscript)
+            execution_status = self.cmdScript(fullscript)
+            if execution_status == 0:
+                return 0
             return fullscript
         elif operation == "script_merge":
             fullscript = process_script(scriptfile)
