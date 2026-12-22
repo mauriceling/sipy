@@ -134,13 +134,21 @@ Phase 1.1: Workspace persistence. COMPLETE.
 
 Phase 1.2: Interpreter reliability. PARTIALLY COMPLETE.
 
-Phase 1.3: Script execution reliability. PARTIALLY COMPLETE.
+Phase 1.3: Script execution reliability. COMPLETE.
 
-MUSE-07 file encoding and script argument validation is implemented:
-script files are read as UTF-8 with optional BOM, merged scripts are written
-as UTF-8 without a BOM, and `script execute`, `script merge` and `script read`
-arguments are validated with `CommandParseError`. Authoritative focused and
-complete-suite validation of MUSE-07 remains pending.
+MUSE-04: Nested execution history and command ID allocation. COMPLETE.
+MUSE-05: Script error propagation and recovery. COMPLETE.
+MUSE-06: Script return-value semantics. COMPLETE.
+MUSE-07: File encoding and argument validation. COMPLETE.
+
+Verification:
+- Python 3.13.13 development environment.
+- Script integration tests: 70 passed.
+- Full regression suite: 435 passed, 10 warnings.
+- Latest verified implementation commit:
+  8d48e1258366a9cf760f1176f364d77094cbcc68
+
+Phase 1.3 completion assessment: ACCEPTED.
 
 Phase 1.4: NOT STARTED.
 
