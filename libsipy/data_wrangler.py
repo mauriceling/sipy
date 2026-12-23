@@ -129,7 +129,7 @@ def df_remove(df, columns):
     """
     _validate_dataframe(df)
     columns_to_remove = _parse_pipe_columns(columns, "columns")
-    return df.drop(columns=columns_to_remove, inplace=False)
+    return df.drop(columns=columns_to_remove)
 
 def df_add(df, data, column_name):
     """!

@@ -109,7 +109,7 @@ Latest full-suite result:
 - Warnings: 12
 - Execution time: 6.76 seconds
 
-The previous verified baseline was 435 passed with 10 warnings. The increase of two warnings has not yet been attributed. Do not assume that the additional warnings are caused by the latest changes or are harmless without examining them.
+The previous verified baseline was 435 passed with 10 warnings. The increase of two warnings is attributed to additional test occurrences of the pre-existing Pandas deprecation for `DataFrame.drop(..., inplace=False)` in `df_remove()`. The deprecated argument has since been removed in the Phase 1.4 closure cleanup; authoritative validation of that cleanup remains pending, so the 477 passed, 12 warnings result above remains the latest verified full-suite result.
 
 The latest verified implementation commit is:
 
@@ -150,9 +150,9 @@ MUSE-07: File encoding and argument validation. COMPLETE.
 - Full regression suite at phase closure: 435 passed, 10 warnings.
 - Phase 1.3 completion assessment: ACCEPTED.
 
-Phase 1.4: Data Wrangler correctness and API consistency. PARTIALLY COMPLETE.
+Phase 1.4: Data Wrangler correctness and API consistency. COMPLETE.
 
-Assignment 1.4.1: Data Wrangler correctness and API consistency. IMPLEMENTED, VALIDATED, COMMITTED AND PUSHED.
+Assignment 1.4.1: Data Wrangler correctness and API consistency. COMPLETE.
 
 Changes include:
 
@@ -162,12 +162,14 @@ Changes include:
 - Data Wrangler mutation and copying contracts are documented and regression-tested.
 - Merge specifications accept pipe-delimited strings and list/tuple inputs.
 - Relevant API documentation and regression tests have been updated.
+- Phase 1.4 closure cleanup removes the deprecated `inplace=False` argument from `df_remove()` and documents comma-separated multi-column merge and pivot arguments in `sipy.py`.
 
 Files changed:
 
 - `libsipy/data_wrangler.py`
 - `tests/unit/test_data_wrangler.py`
 - `AGENTS.md`
+- `sipy.py` (Phase 1.4 closure documentation cleanup only)
 
 ### Assignment 1.4.1 Verification
 
@@ -184,7 +186,11 @@ Implementation commit:
 
 `a8a6ddbb16f9bbe36f86209e44b694e5a61d6307`
 
-The implementation is accepted as complete. Phase 1.4 completion assessment remains pending.
+Phase 1.4 completion assessment: ACCEPTED.
+
+Phase 1.4 disposition: COMPLETE WITH NON-BLOCKING NOTES.
+
+The two additional warnings relative to the 435-test baseline are attributed to additional test occurrences of the pre-existing Pandas deprecation for `DataFrame.drop(..., inplace=False)` in `df_remove()`. The deprecated argument has been removed in the Phase 1.4 closure cleanup, and `sipy.py` now documents comma-separated multi-column merge and pivot arguments. Authoritative validation of the closure cleanup remains pending; until it is validated and committed, `a8a6ddbb16f9bbe36f86209e44b694e5a61d6307` remains the latest verified implementation commit.
 
 Phase 1.5: NOT STARTED.
 

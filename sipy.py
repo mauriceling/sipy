@@ -1704,8 +1704,8 @@ class SiPy_Shell(object):
             let <variable_name> csv <file name>
             let <new_variable_name> from {dataframe|df|frame|table} <existing_variable_name> <series name>
             let <new_variable_name> melt <existing_variable_name> factor_name=<name of new factor> value_name=<name of value>
-            let <new_variable_name> merge <existing_variable_name A> <existing_variable_name B> on=<column to merge on> how=<type of merge>
-            let <new_variable_name> pivot <existing_variable_name> columns=<column to pivot> values=<values column>
+            let <new_variable_name> merge <existing_variable_name A> <existing_variable_name B> on=<column(s) to merge on, comma-separated> how=<type of merge>
+            let <new_variable_name> pivot <existing_variable_name> columns=<column(s) to pivot, comma-separated> values=<value column(s), comma-separated>
 
         @return: String containing results of command execution
         """
@@ -1765,7 +1765,7 @@ class SiPy_Shell(object):
             self.data[variable_name] = data_values
             retR = "%s melted into %s" % (operand[2], variable_name)
         elif operand[1].lower() == "merge":
-            # let <new_variable_name> merge <existing_variable_name A> <existing_variable_name B> on=<column to merge on> how=<type of merge>
+            # let <new_variable_name> merge <existing_variable_name A> <existing_variable_name B> on=<column(s) to merge on, comma-separated> how=<type of merge>
             if "how" in kwargs: how = kwargs["how"].lower()
             else: how = "inner"
             if "on" in kwargs:
@@ -1777,7 +1777,7 @@ class SiPy_Shell(object):
             self.data[variable_name] = data_values
             retR = "%s and %s merged into %s" % (operand[2], operand[3], variable_name)
         elif operand[1].lower() == "pivot":
-            # let <new_variable_name> pivot <existing_variable_name> columns=<column to pivot> values=<values column>
+            # let <new_variable_name> pivot <existing_variable_name> columns=<column(s) to pivot, comma-separated> values=<value column(s), comma-separated>
             columns = "|".join([x for x in kwargs["columns"].split(self.environment["separator"])])
             values = "|".join([x for x in kwargs["values"].split(self.environment["separator"])])
             data_values = libsipy.data_wrangler.df_pivot(df=self.data[operand[2]], columns=columns, values= values)
