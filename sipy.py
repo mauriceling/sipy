@@ -2556,7 +2556,7 @@ class SiPy_Shell(object):
                     else:
                         raise ValueError("intercept must be true or false")
                 else:
-                    add_intercept = False
+                    add_intercept = True
             retR = libsipy.base.regressionLinear(X, y, add_intercept)
         elif operand[0].lower() in ["logistic", "log"]:
             if ("x" not in kwargs) and ("y" not in kwargs):

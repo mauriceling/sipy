@@ -620,3 +620,32 @@ def test_statistical_command_labels_map_to_corrected_methods(capsys):
     assert levene.startswith("Statistic =")
 
     capsys.readouterr()
+
+
+def test_linear_regression_command_intercept_defaults_are_consistent(capsys):
+    shell = _statistical_shell()
+
+    positional = shell.do_regression(
+        ["linear", "outcome", "predictor"], {}
+    )
+    keyword_default = shell.do_regression(
+        ["linear"], {"y": "outcome", "x": "predictor"}
+    )
+    keyword_true = shell.do_regression(
+        ["linear"],
+        {"y": "outcome", "x": "predictor", "intercept": "true"},
+    )
+    keyword_false = shell.do_regression(
+        ["linear"],
+        {"y": "outcome", "x": "predictor", "intercept": "false"},
+    )
+
+    for result in (positional, keyword_default, keyword_true):
+        assert result["names"].tolist() == ["Intercept", "x1"]
+    assert keyword_false["names"].tolist() == ["x1"]
+    assert positional["coef"].tolist() == pytest.approx(
+        keyword_default["coef"].tolist()
+    )
+    assert positional["coef"].tolist() == pytest.approx([0.0, 2.0])
+
+    capsys.readouterr()
