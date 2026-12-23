@@ -218,3 +218,20 @@ def test_extra_field_keys_validated_recursively():
     validated = results.validate_envelope(envelope)
     assert validated["extra"] == {"note": "kept"}
     assert validated["tables"][0]["note"] == {"inner": 1}
+
+
+def test_deterministic_warning_ordering():
+    first = results.make_envelope(
+        "python", "op",
+        summary={"b": math.inf, "a": {"z": math.nan, "y": -math.inf}},
+        metadata={"warnings": ["caller second", "caller first"]})
+    second = results.make_envelope(
+        "python", "op",
+        summary={"a": {"y": -math.inf, "z": math.nan}, "b": math.inf},
+        metadata={"warnings": ["caller second", "caller first"]})
+    assert results.to_json(first) == results.to_json(second)
+    warnings = first["metadata"]["warnings"]
+    assert warnings[:2] == ["caller second", "caller first"]
+    assert warnings[2:] == sorted(warnings[2:])
+    assert first["summary"]["b"] is None
+    assert first["summary"]["a"]["z"] is None

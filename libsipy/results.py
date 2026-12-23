@@ -240,7 +240,7 @@ def validate_envelope(envelope):
         existing = result["metadata"].get("warnings")
         if not isinstance(existing, list):
             existing = []
-        result["metadata"]["warnings"] = existing + warnings
+        result["metadata"]["warnings"] = existing + sorted(warnings)
     return result
 
 
