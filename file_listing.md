@@ -51,6 +51,9 @@ navigational guide, not a complete filesystem inventory.
   to prepare commands for dispatch.
 - `libsipy/julia_wrap.py` runs Julia analysis through an external Julia
   process and converts results for SiPy.
+- `libsipy/python_adapters.py` provides additive structured-result
+  adapters for Python descriptive, normality, correlation and t-test
+  functions, converting actual legacy returns into result envelopes.
 - `libsipy/plot.py` provides the Matplotlib and Seaborn plotting functions used
   by SiPy commands.
 - `libsipy/r_wrap.py` runs statistical procedures through an external R
