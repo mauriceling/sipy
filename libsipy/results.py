@@ -17,10 +17,31 @@ LANGUAGES = ("python", "r", "julia")
 STATUSES = ("ok", "error", "partial")
 
 
+def _is_missing(value):
+    """Scalar missing check; containers are never ambiguous here."""
+    if isinstance(value, (list, tuple, dict)):
+        return False
+    try:
+        result = pd.isna(value)
+    except Exception:
+        return False
+    # pd.isna may return numpy.bool_; only scalar results count.
+    return isinstance(result, bool) and result or (
+        type(result).__name__ == "bool_" and bool(result))
+
+
 def _convert(value, warnings, path):
-    """Convert a value to JSON-compatible primitives (new objects)."""
+    """Convert a value to JSON-compatible primitives (new objects).
+
+    Missing values are detected before datetime conversion.
+    Dictionary keys must already be strings.
+    """
     if value is None or isinstance(value, (str, bool)):
         return value
+    if isinstance(value, float):
+        pass  # handled below, with warning
+    elif _is_missing(value):
+        return None
     if isinstance(value, int):
         return int(value)
     if isinstance(value, float):
@@ -29,8 +50,15 @@ def _convert(value, warnings, path):
         warnings.append("%s: non-finite value converted to null" % path)
         return None
     if isinstance(value, dict):
-        return {str(key): _convert(item, warnings, "%s.%s" % (path, key))
-                for key, item in value.items()}
+        converted = {}
+        for key, item in value.items():
+            if not isinstance(key, str):
+                raise ValueError(
+                    "%s: dictionary keys must be strings, got %s"
+                    % (path, type(key).__name__))
+            converted[key] = _convert(
+                item, warnings, "%s.%s" % (path, key))
+        return converted
     if isinstance(value, (list, tuple)):
         return [_convert(item, warnings, "%s[%d]" % (path, index))
                 for index, item in enumerate(value)]
@@ -45,18 +73,41 @@ def _convert(value, warnings, path):
             return _convert(item(), warnings, path)
         except Exception:
             pass
-    if value is pd.NA or (not isinstance(value, (list, dict))
-                          and _is_missing(value)):
-        return None
     return {"unsupported": True, "type": type(value).__name__}
 
 
-def _is_missing(value):
-    try:
-        result = pd.isna(value)
-    except Exception:
-        return False
-    return result is True
+def _convert_cell(value, warnings, path):
+    """Strict recursive table-cell conversion (R01)."""
+    if value is None or isinstance(value, (str, bool)):
+        return value
+    if isinstance(value, float):
+        pass  # handled below, with warning
+    elif _is_missing(value):
+        return None
+    if isinstance(value, int):
+        return int(value)
+    if isinstance(value, float):
+        if math.isfinite(value):
+            return float(value)
+        warnings.append("%s: non-finite value converted to null" % path)
+        return None
+    if isinstance(value, (list, tuple)):
+        return [_convert_cell(item, warnings, "%s[%d]" % (path, index))
+                for index, item in enumerate(value)]
+    if hasattr(value, "isoformat"):
+        try:
+            return value.isoformat()
+        except Exception:
+            pass
+    item = getattr(value, "item", None)
+    if callable(item):
+        try:
+            return _convert_cell(item(), warnings, path)
+        except Exception:
+            pass
+    raise ValueError(
+        "%s must be a JSON primitive (got %s)"
+        % (path, type(value).__name__))
 
 
 def _validate_table(table, index, warnings):
@@ -81,14 +132,10 @@ def _validate_table(table, index, warnings):
                 % (path, row_index, len(columns)))
         converted = []
         for cell_index, cell in enumerate(row):
-            value = _convert(
+            converted.append(_convert_cell(
                 cell, warnings,
-                "%s.rows[%d][%d]" % (path, row_index, cell_index))
-            if isinstance(value, dict) and not value.get("unsupported"):
-                raise ValueError(
-                    "%s.rows[%d][%d] must be a JSON primitive"
-                    % (path, row_index, cell_index))
-            converted.append(value)
+                "%s (%s).rows[%d].%s" % (
+                    path, name, row_index, columns[cell_index])))
         converted_rows.append(converted)
     result = {"name": name, "columns": list(columns),
               "rows": converted_rows}
@@ -98,7 +145,7 @@ def _validate_table(table, index, warnings):
     return result
 
 
-def _validate_figure(figure, index):
+def _validate_figure(figure, index, warnings):
     path = "figures[%d]" % index
     if not isinstance(figure, dict):
         raise ValueError("%s must be a dictionary" % path)
@@ -106,7 +153,7 @@ def _validate_figure(figure, index):
         if not isinstance(figure.get(field), str) or not figure[field]:
             raise ValueError(
                 "%s.%s must be a non-empty string" % (path, field))
-    return copy.deepcopy(figure)
+    return _convert(figure, warnings, path)
 
 
 def validate_envelope(envelope):
@@ -170,11 +217,12 @@ def validate_envelope(envelope):
         "summary": _convert(summary, warnings, "summary"),
         "tables": [_validate_table(table, index, warnings)
                    for index, table in enumerate(tables)],
-        "figures": [_validate_figure(figure, index)
+        "figures": [_validate_figure(figure, index, warnings)
                     for index, figure in enumerate(figures)],
         "stdout": stdout,
         "stderr": stderr,
-        "error": copy.deepcopy(error),
+        "error": (_convert(error, warnings, "error")
+                  if error is not None else None),
         "metadata": _convert(metadata, warnings, "metadata"),
     }
     for key, value in envelope.items():
@@ -228,7 +276,7 @@ def table_from_dataframe(name, df):
     if not all(isinstance(column, str) for column in columns):
         raise ValueError("DataFrame column names must be strings")
     warnings = []
-    rows = [[_convert(value, warnings, "%s.%s" % (name, column))
+    rows = [[_convert_cell(value, warnings, "%s.%s" % (name, column))
              for column, value in zip(columns, row)]
             for row in df.itertuples(index=False, name=None)]
     table = {"name": name, "columns": columns, "rows": rows}
@@ -276,4 +324,5 @@ def render_text(envelope):
 def to_json(envelope):
     """Serialise a validated envelope to a JSON string."""
     return json.dumps(validate_envelope(envelope),
-                      ensure_ascii=False, allow_nan=False)
+                      ensure_ascii=False, allow_nan=False,
+                      sort_keys=True)

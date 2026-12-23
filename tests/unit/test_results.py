@@ -118,3 +118,79 @@ def test_meaningful_content_rule():
     assert results.has_meaningful_content({"summary": {"a": 1}})
     assert results.has_meaningful_content(
         {"tables": [{"name": "t", "columns": [], "rows": []}]})
+
+
+def test_strict_table_cells():
+    class Token:
+        pass
+    for rows in ([[Token()]], [[[Token()]]], [[{"a": 1}]], [[[{"a": 1}]]]):
+        with pytest.raises(ValueError, match="JSON primitive"):
+            results.make_envelope("python", "op", tables=[
+                {"name": "t", "columns": ["a"], "rows": rows}])
+    envelope = results.make_envelope("python", "op", tables=[
+        {"name": "t", "columns": ["a"], "rows": [[[1, "x", None, True]]]}])
+    assert envelope["tables"][0]["rows"] == [[[1, "x", None, True]]]
+    with pytest.raises(ValueError, match="JSON primitive"):
+        results.table_from_dataframe(
+            "t", pd.DataFrame({"a": pd.Series([Token()], dtype=object)}))
+
+
+def test_missing_and_datetime_conversion():
+    import datetime
+    import numpy as np
+    envelope = results.make_envelope("python", "op", summary={
+        "nat": pd.NaT, "na": pd.NA, "nan": np.nan,
+        "np_nan": np.float64("nan"), "zero": 0, "false": False,
+        "dt": datetime.datetime(2026, 1, 2, 3, 4, 5),
+        "date": datetime.date(2026, 1, 2),
+        "ts": pd.Timestamp("2026-01-02")})
+    summary = envelope["summary"]
+    assert summary["nat"] is None and summary["na"] is None
+    assert summary["nan"] is None and summary["np_nan"] is None
+    assert summary["zero"] == 0 and summary["false"] is False
+    assert summary["dt"] == "2026-01-02T03:04:05"
+    assert summary["date"] == "2026-01-02"
+    assert summary["ts"].startswith("2026-01-02")
+
+
+def test_recursive_json_compatibility_everywhere():
+    class Token:
+        pass
+    envelope = results.make_envelope(
+        "r", "op", status="error",
+        figures=[{"name": "f", "path": "/tmp/f.pdf", "format": "pdf",
+                  "meta": {"scale": math.inf, "token": Token()}}],
+        error={"type": "E", "message": "m", "detail": {"x": math.nan},
+               "token": Token()})
+    envelope["extra"] = {"token": Token(), "nested": {"ok": [1, "é"]}}
+    validated = results.validate_envelope(envelope)
+    assert validated["figures"][0]["meta"]["scale"] is None
+    assert validated["figures"][0]["meta"]["token"]["unsupported"]
+    assert validated["error"]["detail"]["x"] is None
+    assert validated["extra"]["token"]["unsupported"]
+    json.dumps(validated, allow_nan=False)
+    assert "é" in results.to_json(validated)
+
+
+def test_non_string_keys_rejected_and_input_immutable():
+    for summary in ({1: "x"}, {("a",): "x"}, {"a": {2: "x"}}):
+        envelope = {"schema_version": "1.0", "language": "python",
+                    "operation": "op", "status": "ok",
+                    "summary": summary}
+        original = copy.deepcopy(envelope)
+        with pytest.raises(ValueError, match="keys must be strings"):
+            results.validate_envelope(envelope)
+        assert envelope == original
+    envelope = results.make_envelope(
+        "python", "op", summary={"a": {"b": [1, {"c": 2}]}})
+    assert envelope["summary"]["a"]["b"][1] == {"c": 2}
+
+
+def test_deterministic_json_ordering():
+    first = results.make_envelope(
+        "python", "op", summary={"b": 1, "a": 2},
+        metadata={"y": 1, "x": 2})
+    second = results.make_envelope(
+        "python", "op", summary={"a": 2, "b": 1},
+        metadata={"x": 2, "y": 1})
+    assert results.to_json(first) == results.to_json(second)
