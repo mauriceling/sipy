@@ -528,11 +528,39 @@ def test_encoder_records_nonfinite_warnings(dataframe, fake_julia,
     calls = _structured_run(monkeypatch, fragment=dict(
         _FRAGMENT, summary={"n": 3, "rmse": 0.0, "r_squared": None},
         metadata={"model": "lm",
-                  "warnings": ["non-finite value converted to null"]}))
+                  "warnings": ["summary.r_squared: non-finite value converted to null"]}))
     envelope = julia_wrap.regression_structured(
         dataframe, 'y "value"', ["x one"],
         julia_exe_path=str(fake_julia))
     assert envelope["summary"]["r_squared"] is None
-    assert "non-finite value converted to null" in \
+    assert "summary.r_squared: non-finite value converted to null" in \
         envelope["metadata"]["warnings"]
     assert "sipy_warnings" in calls[0]["script"]
+
+
+@pytest.mark.parametrize("bad", [0, "", False, None])
+def test_structured_falsey_malformed_sidecar_fields(
+        dataframe, fake_julia, monkeypatch, bad):
+    _structured_run(monkeypatch, fragment={
+        "summary": {"n": 3}, "tables": bad, "figures": bad,
+        "metadata": {"warnings": bad}})
+    envelope = julia_wrap.regression_structured(
+        dataframe, 'y "value"', ["x one"],
+        julia_exe_path=str(fake_julia))
+    assert envelope["status"] == "ok"
+    warnings = envelope["metadata"]["warnings"]
+    assert any("tables discarded" in w for w in warnings)
+    assert any("figures discarded" in w for w in warnings)
+    assert any("metadata.warnings discarded" in w for w in warnings)
+
+
+def test_encoder_warning_identifies_field(dataframe, fake_julia,
+                                         monkeypatch):
+    calls = _structured_run(monkeypatch, fragment=_FRAGMENT)
+    julia_wrap.regression_structured(
+        dataframe, 'y "value"', ["x one"],
+        julia_exe_path=str(fake_julia))
+    script = calls[0]["script"]
+    assert '"summary.r_squared"' in script
+    assert '"summary.rmse"' in script
+    assert '"coefficients." * terms[i]' in script

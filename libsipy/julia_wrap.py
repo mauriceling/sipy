@@ -137,7 +137,7 @@ function sipy_json_escape(s)
     return String(take!(out))
 end
 sipy_warnings = String[]
-function sipy_json_value(v)
+function sipy_json_value(v, field="value")
     if v === missing || v === nothing
         return "null"
     elseif v isa Bool
@@ -147,7 +147,7 @@ function sipy_json_value(v)
             return string(v)
         else
             push!(sipy_warnings,
-                  "non-finite value converted to null")
+                  field * ": non-finite value converted to null")
             return "null"
         end
     elseif v isa AbstractString
@@ -165,11 +165,11 @@ _JULIA_EXTRACT = r"""
     if haskey(ENV, "SIPY_RESULT_PATH")
         terms = vcat(["Intercept"], __PREDICTORS__)
         rows = join(("[" * sipy_json_value(terms[i]) * "," *
-                     sipy_json_value(beta[i]) * "]"
+                     sipy_json_value(beta[i], "coefficients." * terms[i]) * "]"
                      for i in eachindex(beta)), ",")
-        fragment = "{\"summary\":{\"n\":" * sipy_json_value(size(X, 1)) *
-            ",\"rmse\":" * sipy_json_value(rmse) *
-            ",\"r_squared\":" * sipy_json_value(r_squared) *
+        fragment = "{\"summary\":{\"n\":" * sipy_json_value(size(X, 1), "summary.n") *
+            ",\"rmse\":" * sipy_json_value(rmse, "summary.rmse") *
+            ",\"r_squared\":" * sipy_json_value(r_squared, "summary.r_squared") *
             "},\"tables\":[{\"name\":\"coefficients\"," *
             "\"columns\":[\"term\",\"estimate\"],\"rows\":[" * rows *
             "]}],\"figures\":[],\"metadata\":{\"model\":" *
@@ -196,15 +196,15 @@ def _read_fragment(path):
         if key not in ("summary", "tables", "figures", "metadata"):
             warnings.append(f"unknown sidecar key ignored: {key}")
             del fragment[key]
-    summary = fragment.get("summary") or {}
-    metadata = fragment.get("metadata") or {}
+    summary = fragment.get("summary", {})
+    metadata = fragment.get("metadata", {})
     if not isinstance(summary, dict):
         warnings.append("sidecar summary discarded: not an object")
         summary = {}
     if not isinstance(metadata, dict):
         warnings.append("sidecar metadata discarded: not an object")
         metadata = {}
-    raw_tables = fragment.get("tables") or []
+    raw_tables = fragment.get("tables", [])
     if not isinstance(raw_tables, list):
         warnings.append("sidecar tables discarded: not a list")
         raw_tables = []
@@ -217,7 +217,7 @@ def _read_fragment(path):
             warnings.append(f"invalid sidecar table discarded: {name}")
         else:
             tables.append(table)
-    raw_figures = fragment.get("figures") or []
+    raw_figures = fragment.get("figures", [])
     if not isinstance(raw_figures, list):
         warnings.append("sidecar figures discarded: not a list")
         raw_figures = []
@@ -426,7 +426,7 @@ def _regression_impl(
         if canonical_model == "lasso":
             metadata["note"] = ("Legacy lasso-labelled OLS demonstration; "
                                 "not genuine Lasso.")
-        existing_warnings = metadata.get("warnings") or []
+        existing_warnings = metadata.get("warnings", [])
         if not isinstance(existing_warnings, list) or not all(
                 isinstance(item, str) for item in existing_warnings):
             warnings = warnings + [
