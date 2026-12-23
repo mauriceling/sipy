@@ -99,24 +99,29 @@ Always report actual test results. Never claim tests passed unless they were exe
 
 ### Latest Development Regression
 
-Environment: Conda `sipy`, Python 3.13.13.
+Environment: Conda `sipy`, Python 3.13.13, pytest 8.4.2.
 
-Latest authoritative full-suite result:
+Latest authoritative full-suite result, reported by the project owner after P16-06:
 
-- Tests collected: 497
-- Passed: 497
+- Tests collected: 652
+- Passed: 652
 - Failed: 0
-- Warnings: 8
-- Execution time: 7.28 seconds
+- Warnings: 9
+- Execution time: 18.46 seconds
+- Optional R, Julia and Jupyter integration tests: 3 passed
+- `git diff --check`: clean
 
-The project owner executed `python -m pytest` and confirmed the result. `git diff --check` returned clean, and `git status --short` returned no changes.
+The project owner executed `python -m pytest` and confirmed the result.
 
-Warning classification:
+The nine warnings are classified as follows:
 
 1. One Shapiro-Wilk warning is expected. The corresponding test verifies that a sample shorter than the minimum supported size raises the expected SciPy validation warning.
 2. Two Pandas4 deprecation warnings originate inside Pingouin's repeated-measures ANOVA implementation. They concern its use of the deprecated `inplace` argument in `DataFrame.dropna()`.
 3. Four numerical divide-by-zero warnings originate inside Pingouin's linear regression implementation during regression tests. They are non-blocking, but should remain visible in test reports.
 4. One skipped-correlation warning originates inside Pingouin. It documents the known difference between its Python Minimum Covariance Determinant implementation and the original Matlab implementation.
+5. One Matplotlib deprecation warning originates inside Seaborn's boxplot implementation. It concerns Seaborn's use of the deprecated `vert` argument.
+
+The first eight warnings are unchanged from the Phase 1.5 baseline. The ninth is a non-blocking Seaborn/Matplotlib deprecation warning. No dependency upgrade was undertaken merely to remove it.
 
 These warnings are documented as non-blocking observations. They are not test failures and do not currently prevent phase closure. Do not suppress or misattribute third-party warnings.
 
@@ -533,7 +538,13 @@ Test-profile assessment:
 - `pytest.ini` sets `testpaths = tests`; a bare `python -m pytest` collects unit, integration, and optional tests. Directory placement alone does not make a test optional: optionality comes from explicit skip behaviour, verified by inspection and a supporting run.
 - Core profile: `python -m pytest tests/unit tests/integration`. It requires SiPy's Python runtime dependencies and pytest, but no R, Julia, Jupyter server, GUI, or network. Mocked R/Julia integration tests run without those runtimes; Jupyter kernel unit tests use mocks/fake shells and skip clearly without `ipykernel`/`jupyter_client`; plotting tests use Agg and mocked display.
 - Optional profile: `python -m pytest tests/optional -rs`. Real-R and real-Julia tests execute only when discovery finds Rscript/Julia and otherwise skip with a reason; they never launch a substitute interpreter. The real-kernel test launches the intended SiPy kernel through a temporary kernelspec and does not read or modify installed kernelspecs, and skips clearly without Jupyter dependencies or `sipy.py`. Supporting verification in an environment without R, Julia, or ipykernel: 3 skipped with informative reasons.
-- Full regression: `python -m pytest` (core plus optional; optional tests run when runtimes are installed, skip when not). Latest authoritative baseline reported by the project owner: 652 passed, 9 warnings, 15.69 seconds, clean `git diff --check`, Python 3.13.13 Conda `sipy`, with optional R/Julia/Jupyter tests passing in the full suite. The eight Phase 1.5 warnings are unchanged; the ninth is the Seaborn/Matplotlib `vert` boxplot deprecation warning. All nine are non-blocking; dependencies were not upgraded to remove the warning.
+- Full regression: `python -m pytest` (core plus optional; optional tests run when runtimes are installed, skip when not). Latest authoritative results reported by the project owner, Python 3.13.13 Conda `sipy`:
+  - Core profile: 649 passed, 9 warnings, 14.99 seconds.
+  - Optional profile: 3 passed, 12.55 seconds.
+  - Full regression: 652 passed, 9 warnings, 18.46 seconds.
+  - `git diff --check`: clean.
+  - All three optional integration tests passed in the full suite.
+- The eight Phase 1.5 warnings are unchanged; the ninth is the Seaborn/Matplotlib `vert` boxplot deprecation warning. All nine are non-blocking; dependencies were not upgraded to remove the warning.
 - No `pytest.ini` or marker change was necessary; path-selected profiles are documented in `docs/testing.md`. `file_listing.md` required no change.
 
 Final assessment: P16-01 to P16-05 (including P16-R01, P16-R02, P16-R03, and P16-R04) are implemented, validated, independently reviewed, and accepted. Confirmed integration defects have regression coverage; core tests do not require optional runtimes; optional tests have clear prerequisites and skip behaviour; R, Julia, Jupyter, plotting, and display procedures are documented and reproducible; `.sipy` compatibility is preserved; no blocking defects remain within Phase 1.6 scope. Non-blocking limitations: trusted single-user execution (keyword filter is not a sandbox; plugins are trusted code), timed-out kernel workers cannot be cancelled and block subsequent cells, process-wide stdout/stderr redirection, captured-output truncation after capture, Julia `lasso` label remains an OLS demonstration, and generated Julia code may attempt package installation. Deferred: none required for closure. Not exhaustively certified: statistical/numerical correctness beyond existing tests, security against untrusted code, and multi-user/server deployment (out of scope). Passing tests are not proof of complete statistical, numerical, or security correctness.
