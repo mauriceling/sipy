@@ -39,6 +39,9 @@ navigational guide, not a complete filesystem inventory.
 - `libsipy/data_profile.py` provides schema inspection, missingness,
   uniqueness, duplicate and descriptive profiling with structured
   results and plain-text rendering.
+- `libsipy/results.py` defines the schema-1.0 structured result
+  envelope, validation, DataFrame table conversion, rendering and
+  JSON serialisation for cross-language results.
 - `libsipy/data_wrangler.py` implements table and sequence operations such as
   column extraction, reshape, and merge.
 - `libsipy/execution_log.py` saves and reads execution logs and compares logged
@@ -90,6 +93,8 @@ navigational guide, not a complete filesystem inventory.
   round trips, overwrite/atomicity and read/write command integration.
 - `tests/unit/test_data_profile.py` covers schema, missingness,
   uniqueness, duplicates, descriptive profiling and profile commands.
+- `tests/unit/test_results.py` covers the structured result
+  envelope contract, validation and conversion rules.
 - `tests/unit/test_data_wrangler.py` checks the table and sequence operations
   in the data wrangler.
 - `tests/unit/test_descriptive_statistics.py` checks statistical functions

@@ -599,6 +599,10 @@ All six findings from the independent review were resolved:
 
 **Disposition: IMPLEMENTED, VALIDATED AND INDEPENDENTLY REVIEWED, AND ACCEPTED.**
 
+#### P17-03: Structured cross-language results
+
+Design P17-03-D01 (including Revisions 1-4) accepted. I01 (result envelope and validation core) implemented, awaiting authoritative validation, independent review and project-owner acceptance: `libsipy/results.py` provides schema-1.0 `make_envelope`, `validate_envelope` (validated copy, no input mutation, extra fields preserved), `table_from_dataframe`, `has_meaningful_content`, `render_text` and `to_json`; non-finite values become None with metadata warnings, unsupported objects are explicit, table columns must be strings with exact row lengths. No runtime integration yet; `base.py`, wrappers and Jupyter output unchanged. Tests: `tests/unit/test_results.py` (10 tests).
+
 ## General Expectations
 
 Prioritise correctness, reliability, maintainability, numerical accuracy, data integrity and backward compatibility.
