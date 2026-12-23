@@ -194,3 +194,27 @@ def test_deterministic_json_ordering():
         "python", "op", summary={"a": 2, "b": 1},
         metadata={"x": 2, "y": 1})
     assert results.to_json(first) == results.to_json(second)
+
+
+def test_extra_field_keys_validated_recursively():
+    base = {"schema_version": "1.0", "language": "python",
+            "operation": "op", "status": "ok"}
+    cases = [
+        dict(base, tables=[{"name": "t", "columns": [], "rows": [],
+                            1: "x"}]),
+        dict(base, tables=[{"name": "t", "columns": [], "rows": [],
+                            "note": {2: "x"}}]),
+        {**base, 3: "x"},
+        dict(base, extra={("a",): "x"}),
+    ]
+    for envelope in cases:
+        original = copy.deepcopy(envelope)
+        with pytest.raises(ValueError, match="keys must be strings"):
+            results.validate_envelope(envelope)
+        assert envelope == original
+    envelope = dict(base, extra={"note": "kept"},
+                    tables=[{"name": "t", "columns": [], "rows": [],
+                             "note": {"inner": 1}}])
+    validated = results.validate_envelope(envelope)
+    assert validated["extra"] == {"note": "kept"}
+    assert validated["tables"][0]["note"] == {"inner": 1}

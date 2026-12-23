@@ -140,6 +140,10 @@ def _validate_table(table, index, warnings):
     result = {"name": name, "columns": list(columns),
               "rows": converted_rows}
     for key, value in table.items():
+        if not isinstance(key, str):
+            raise ValueError(
+                "%s: dictionary keys must be strings, got %s"
+                % (path, type(key).__name__))
         if key not in result:
             result[key] = _convert(value, warnings, "%s.%s" % (path, key))
     return result
@@ -226,8 +230,12 @@ def validate_envelope(envelope):
         "metadata": _convert(metadata, warnings, "metadata"),
     }
     for key, value in envelope.items():
+        if not isinstance(key, str):
+            raise ValueError(
+                "envelope: dictionary keys must be strings, got %s"
+                % type(key).__name__)
         if key not in result:
-            result[key] = _convert(value, warnings, str(key))
+            result[key] = _convert(value, warnings, key)
     if warnings:
         existing = result["metadata"].get("warnings")
         if not isinstance(existing, list):
