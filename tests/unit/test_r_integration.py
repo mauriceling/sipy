@@ -574,3 +574,60 @@ def test_regression_structured_real_r():
     rows = envelope["tables"][0]["rows"]
     assert abs(rows[0][1] - 1.0) < 1e-8
     assert abs(rows[1][1] - 2.0) < 1e-8
+
+
+@pytest.mark.parametrize("bad", [[], None, 0, "", False])
+def test_structured_malformed_summary_discarded(
+        dataframe, fake_rscript, monkeypatch, bad):
+    _structured_run(monkeypatch, fragment={
+        "summary": bad, "tables": [], "figures": [],
+        "metadata": {"model": "lm"}})
+    envelope = r_wrap.regression_structured(
+        dataframe, "y value", ["x"], rscript_exe_path=str(fake_rscript))
+    assert envelope["status"] == "ok"
+    assert envelope["summary"] == {}
+    assert any("summary discarded" in w
+               for w in envelope["metadata"]["warnings"])
+
+
+@pytest.mark.skipif(utils.find_R_executable() is None,
+                    reason="R not available")
+def test_anova_structured_real_r():
+    df = pd.DataFrame({"y": [1.0, 2.0, 3.0, 10.0, 11.0, 12.0],
+                       "group": ["a", "a", "a", "b", "b", "b"]})
+    envelope = r_wrap.anova_structured(
+        df, "y", ["group"], method="anova", posthoc_tests=[],
+        rscript_exe_path=utils.find_R_executable())
+    assert envelope["status"] == "ok", envelope
+    assert envelope["summary"]["n"] == 6
+    rows = envelope["tables"][0]["rows"]
+    assert rows[0][0] == "group"
+    assert rows[0][1] == 1  # df
+
+
+@pytest.mark.skipif(utils.find_R_executable() is None,
+                    reason="R not available")
+@pytest.mark.parametrize("method", ["kruskal", "welch"])
+def test_anova_structured_real_r_summary_only(method):
+    df = pd.DataFrame({"y": [1.0, 2.0, 3.0, 10.0, 11.0, 12.0],
+                       "group": ["a", "a", "a", "b", "b", "b"]})
+    envelope = r_wrap.anova_structured(
+        df, "y", ["group"], method=method, posthoc_tests=[],
+        rscript_exe_path=utils.find_R_executable())
+    assert envelope["status"] == "ok", envelope
+    assert envelope["summary"]["n"] == 6
+    assert envelope["summary"]["p_value"] is not None
+
+
+@pytest.mark.skipif(utils.find_R_executable() is None,
+                    reason="R not available")
+def test_regression_structured_real_r_poisson():
+    df = pd.DataFrame({"y": [1, 2, 3, 4, 5, 6],
+                       "x": [0.0, 1.0, 2.0, 3.0, 4.0, 5.0]})
+    envelope = r_wrap.regression_structured(
+        df, "y", ["x"], model_type="poisson",
+        rscript_exe_path=utils.find_R_executable())
+    assert envelope["status"] == "ok", envelope
+    assert envelope["summary"]["n"] == 6
+    assert envelope["summary"]["aic"] is not None
+    assert envelope["tables"][0]["rows"][1][0] == "x"

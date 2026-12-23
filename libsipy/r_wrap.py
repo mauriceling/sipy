@@ -332,7 +332,7 @@ def _anova_extract(method, response_code, factors_code, covariates_code):
         return r"""
         sipy_tab <- summary(model)[[1]]
         sipy_rows <- vapply(seq_len(nrow(sipy_tab)), function(i) {
-          paste0("[", sipy_json_value(rownames(sipy_tab)[i]), ",",
+          paste0("[", sipy_json_value(trimws(rownames(sipy_tab)[i])), ",",
             sipy_json_value(sipy_tab[i, "Df"], "anova.df"), ",",
             sipy_json_value(sipy_tab[i, "Sum Sq"], "anova.sum_sq"), ",",
             sipy_json_value(sipy_tab[i, "Mean Sq"], "anova.mean_sq"), ",",
@@ -392,7 +392,7 @@ def _anova_extract(method, response_code, factors_code, covariates_code):
 _REGRESSION_EXTRACT_LM = r"""
 sipy_coef <- summary(model)$coefficients
 sipy_rows <- vapply(seq_len(nrow(sipy_coef)), function(i) {
-  paste0("[", sipy_json_value(rownames(sipy_coef)[i]), ",",
+  paste0("[", sipy_json_value(trimws(rownames(sipy_coef)[i])), ",",
     sipy_json_value(sipy_coef[i, 1], paste0("coefficients.", rownames(sipy_coef)[i])),
     ",", sipy_json_value(sipy_coef[i, 2], "coefficients.std_error"), ",",
     sipy_json_value(sipy_coef[i, 3], "coefficients.statistic"), ",",
@@ -417,7 +417,7 @@ sipy_write_fragment(
 _REGRESSION_EXTRACT_GLM = r"""
 sipy_coef <- summary(model)$coefficients
 sipy_rows <- vapply(seq_len(nrow(sipy_coef)), function(i) {
-  paste0("[", sipy_json_value(rownames(sipy_coef)[i]), ",",
+  paste0("[", sipy_json_value(trimws(rownames(sipy_coef)[i])), ",",
     sipy_json_value(sipy_coef[i, 1], paste0("coefficients.", rownames(sipy_coef)[i])),
     ",", sipy_json_value(sipy_coef[i, 2], "coefficients.std_error"), ",",
     sipy_json_value(sipy_coef[i, 3], "coefficients.statistic"), ",",
