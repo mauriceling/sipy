@@ -391,6 +391,36 @@ Known limitations:
 - Plugin loading still reports invalid modules and constructor failures by printing and leaving the plugin unloaded, preserving the existing loading contract.
 - A plugin that overrides `initialize()` without using `BasePlugin` remains responsible for its own partial-initialization cleanup, although the manager attempts finalization after initialization failure.
 
+#### P16-02: R integration reliability and testing
+
+Status: IMPLEMENTED, AWAITING AUTHORITATIVE VALIDATION AND REVIEW.
+
+Subprocess and temporary-file contract:
+
+- Existing public signatures, supported R method names, `.sipy` command syntax, list-of-output-lines results, and optional R status are preserved.
+- R discovery preserves portable Windows R, PATH, R-derived, and conventional installation priority, while skipping missing, non-file, or inaccessible candidates and selecting the numerically latest conventional Windows R version.
+- All R execution paths use an argument list with `shell=False`, preserve `--vanilla`, pass executable/script/keyword values as distinct arguments, decode output as UTF-8 with replacement for invalid bytes, and propagate launch failures and non-zero exits with stdout/stderr preserved.
+- DataFrame CSV and generated R script files are created in a unique temporary directory, written as UTF-8, read by R with `fileEncoding="UTF-8"` and `check.names=FALSE`, and cleaned up best-effort after success or failure without masking the original failure.
+- Generated R paths are quoted as string literals. Non-syntactic DataFrame column names are backtick-quoted in generated R code.
+- Optional `covariates`, `plots`, `posthoc_tests`, and `predictors` arguments have explicit `None` handling. Invalid methods, empty DataFrames, duplicate columns, and missing required columns fail before subprocess execution.
+- Diagnostic and survival PDF outputs remain in the current working directory as before; only temporary CSV/script files are removed.
+
+Tests added:
+
+- `tests/unit/test_r_integration.py` uses mocks and temporary executable fixtures; it does not require R. It covers discovery priority/fallback, missing/invalid candidates, spaces in paths, argument construction, `shell=False`, stdout/stderr/non-zero/launch failures, temporary-file cleanup, cleanup-failure preservation, Unicode CSV transfer, generated-script quoting, optional arguments, invalid methods/columns, and generic, regression, ANOVA, and survival paths.
+- `tests/optional/test_r_integration_optional.py` executes a minimal real R script only when Rscript is discoverable and otherwise skips clearly.
+
+Supporting validation:
+
+- Isolated Python 3.12.3 checks passed 22 mocked R integration tests; the optional real-R test skipped because Rscript was unavailable in that environment.
+- Authoritative Python 3.13.13 focused/full-suite validation, optional real-R validation where available, `git diff --check`, review, commit, and push remain outstanding. Do not mark P16-02 complete until the project owner accepts the validated implementation.
+
+Known limitations:
+
+- R remains optional and trusted local code; generated R package installation behaviour in existing analysis templates was not redesigned.
+- Statistical correctness of individual R methods was outside this assignment.
+- Cleanup is best-effort: a temporary-directory removal failure is reported as a warning rather than masking the analysis result or original failure.
+
 ## General Expectations
 
 Prioritise correctness, reliability, maintainability, numerical accuracy, data integrity and backward compatibility.

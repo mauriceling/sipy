@@ -52,7 +52,19 @@ python -m pytest tests/unit/test_descriptive_statistics.py
 
 ## Optional integrations
 
-R, Julia and Jupyter tests should remain in separate optional profiles in later phases. They must not be required for core Python unit-test execution. Future profiles should skip clearly when an integration runtime or network resource is unavailable rather than treating absence as a core test failure.
+R, Julia and Jupyter tests must not be required for core Python unit-test execution. Optional profiles should skip clearly when an integration runtime or network resource is unavailable rather than treating absence as a core test failure.
+
+Mocked R integration tests run with the core unit suite:
+
+```powershell
+python -m pytest tests/unit/test_r_integration.py
+```
+
+The real-R profile is separate and skips when Rscript is unavailable:
+
+```powershell
+python -m pytest tests/optional/test_r_integration_optional.py -rs
+```
 
 ## Test isolation
 

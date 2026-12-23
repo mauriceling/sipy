@@ -25,101 +25,136 @@ import shutil
 import subprocess
 import sys
 
-def find_executable(name):
-    """Helper function to find executable using system commands.
+def _is_executable_file(path):
+    """Return True only for an existing, accessible executable file."""
+    return bool(path) and os.path.isfile(path) and os.access(path, os.X_OK)
 
-    This is at module level so it's available to SiPy_Shell during
-    initialization (avoids UnboundLocalError when called before a
-    nested definition).
-    """
+
+def find_executable(name):
+    """Find an executable on PATH, returning None when unavailable."""
     try:
-        if platform.system() == "Windows":
-            # Use 'where' on Windows
-            result = subprocess.run(['where', name], capture_output=True, text=True)
-            if result.returncode == 0:
-                return result.stdout.strip().split('\n')[0]
-        else:
-            # Use 'which' on Unix-like systems
-            result = subprocess.run(['which', name], capture_output=True, text=True)
-            if result.returncode == 0:
-                return result.stdout.strip()
+        candidate = shutil.which(name)
     except Exception:
         return None
+    if _is_executable_file(candidate):
+        return candidate
     return None
 
+
+def _version_key(name):
+    """Sort R installation directory names by numeric version components."""
+    version = name[2:] if name.startswith("R-") else name
+    parts = []
+    for part in version.replace("-", ".").split("."):
+        digits = "".join(character for character in part if character.isdigit())
+        parts.append(int(digits) if digits else 0)
+    return tuple(parts)
+
+
 def find_R_executable():
-    # Detect operating system and find R executable        
+    """Locate Rscript without making R mandatory.
+
+    Discovery priority is preserved: bundled portable R on Windows, PATH,
+    derivation from an R executable on PATH, then conventional installation
+    locations.  Invalid or inaccessible candidates are skipped.
+    """
     system = platform.system()
-    rscript_exe = None        
     if system == "Windows":
-        # Try portable R first (Windows)
-        portable_r = os.path.abspath("portable_R\\bin\\Rscript.exe")
-        if os.path.exists(portable_r):
-            rscript_exe = portable_r
-        else:
-            # Try using 'where' to find Rscript
-            rscript_exe = find_executable('Rscript.exe')
-            # If not found, try common installation paths
-            if not rscript_exe:
-                # Check PATH for R
-                r_cmd = shutil.which('R')
-                if r_cmd:
-                    r_dir = os.path.dirname(os.path.dirname(r_cmd))
-                    possible_rscript = os.path.join(r_dir, 'bin', 'Rscript.exe')
-                    if os.path.exists(possible_rscript):
-                        rscript_exe = possible_rscript
-                if not rscript_exe:
-                    # Try installed R on Windows - common paths
-                    win_paths = [
-                        os.path.join(os.environ.get("ProgramFiles", ""), "R"),
-                        os.path.join(os.environ.get("ProgramFiles(x86)", ""), "R"),
-                        os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "R")
-                    ]
-                    for base in win_paths:
-                        if os.path.exists(base):
-                            # Find latest R version
-                            r_versions = [d for d in os.listdir(base) if d.startswith("R-")]
-                            if r_versions:
-                                latest = sorted(r_versions)[-1]
-                                rpath = os.path.join(base, latest, "bin", "Rscript.exe")
-                                if os.path.exists(rpath):
-                                    rscript_exe = rpath
-                                    break
-    else:
-        # Unix-like systems (Linux/Mac)
-        # First try using 'which'
-        rscript_exe = find_executable('Rscript')
-        
-        if not rscript_exe:
-            # Try using R to find Rscript
-            r_cmd = shutil.which('R')
-            if r_cmd:
-                try:
-                    # Ask R where it is installed
-                    result = subprocess.run([r_cmd, '--slave', '-e', 
-                                          'cat(file.path(R.home("bin"), "Rscript"))'],
-                                         capture_output=True, text=True)
-                    if result.returncode == 0:
-                        possible_rscript = result.stdout.strip()
-                        if os.path.exists(possible_rscript):
-                            rscript_exe = possible_rscript
-                except:
-                    pass
-        if not rscript_exe:
-            # Fall back to common Unix paths
-            unix_paths = [
-                "/usr/bin/Rscript",
-                "/usr/local/bin/Rscript",
-                "/opt/local/bin/Rscript",  # MacPorts
-                "/usr/lib/R/bin/Rscript",  # Some Linux distributions
-                os.path.expanduser("~/Library/R/bin/Rscript"),  # Mac user install
-                "/Library/Frameworks/R.framework/Resources/bin/Rscript"  # Mac framework install
-            ]
-            for path in unix_paths:
-                if os.path.exists(path):
-                    rscript_exe = path
-                    break
-    return rscript_exe
+        portable_candidates = [
+            os.path.abspath(os.path.join("portable_R", "bin", "Rscript.exe")),
+            os.path.abspath(
+                os.path.join(
+                    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                    "portable_R",
+                    "bin",
+                    "Rscript.exe",
+                )
+            ),
+        ]
+        for candidate in portable_candidates:
+            if _is_executable_file(candidate):
+                return candidate
+
+        candidate = find_executable("Rscript.exe")
+        if candidate:
+            return candidate
+
+        r_cmd = shutil.which("R") or shutil.which("R.exe")
+        if r_cmd:
+            r_dir = os.path.dirname(os.path.dirname(r_cmd))
+            candidate = os.path.join(r_dir, "bin", "Rscript.exe")
+            if _is_executable_file(candidate):
+                return candidate
+
+        win_bases = [
+            os.path.join(os.environ.get("ProgramFiles", ""), "R")
+            if os.environ.get("ProgramFiles")
+            else "",
+            os.path.join(os.environ.get("ProgramFiles(x86)", ""), "R")
+            if os.environ.get("ProgramFiles(x86)")
+            else "",
+            os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "R")
+            if os.environ.get("LOCALAPPDATA")
+            else "",
+        ]
+        for base in win_bases:
+            if not base or not os.path.isdir(base):
+                continue
+            try:
+                versions = [
+                    entry
+                    for entry in os.listdir(base)
+                    if entry.startswith("R-")
+                    and os.path.isdir(os.path.join(base, entry))
+                ]
+            except OSError:
+                continue
+            for version in sorted(versions, key=_version_key, reverse=True):
+                candidate = os.path.join(base, version, "bin", "Rscript.exe")
+                if _is_executable_file(candidate):
+                    return candidate
+        return None
+
+    candidate = find_executable("Rscript")
+    if candidate:
+        return candidate
+
+    r_cmd = shutil.which("R")
+    if r_cmd:
+        try:
+            result = subprocess.run(
+                [
+                    r_cmd,
+                    "--slave",
+                    "-e",
+                    'cat(file.path(R.home("bin"), "Rscript"))',
+                ],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                shell=False,
+            )
+            if result.returncode == 0:
+                candidate = result.stdout.strip().splitlines()
+                if candidate and _is_executable_file(candidate[0].strip()):
+                    return candidate[0].strip()
+        except Exception:
+            pass
+
+    unix_paths = [
+        "/usr/bin/Rscript",
+        "/usr/local/bin/Rscript",
+        "/opt/local/bin/Rscript",
+        "/usr/lib/R/bin/Rscript",
+        os.path.expanduser("~/Library/R/bin/Rscript"),
+        "/Library/Frameworks/R.framework/Resources/bin/Rscript",
+    ]
+    for candidate in unix_paths:
+        if _is_executable_file(candidate):
+            return candidate
+    return None
+
 
 def find_julia_executable():
     """

@@ -93,6 +93,9 @@ navigational guide, not a complete filesystem inventory.
 - `tests/unit/test_plugin_manager.py` covers plugin discovery, loading,
   lifecycle ordering, failure cleanup, missing-plugin behaviour, and
   command-path unloading.
+- `tests/unit/test_r_integration.py` covers mocked R discovery, subprocess
+  execution, temporary-file cleanup, data transfer, and validation without
+  requiring an installed R runtime.
 - `tests/unit/test_workspace.py` covers JSON and INI workspace serialization,
   supported typed values, legacy loading, and failure handling.
 
@@ -102,6 +105,11 @@ navigational guide, not a complete filesystem inventory.
   includes, ordering, and execution through the shell.
 - `tests/integration/test_workspace_commands.py` exercises workspace save and
   load through the actual interpreter command interface.
+
+### Optional tests
+
+- `tests/optional/test_r_integration_optional.py` executes a minimal real
+  R script when Rscript is discoverable and skips clearly otherwise.
 
 ## SiPy scripts and examples
 
