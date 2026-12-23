@@ -96,6 +96,8 @@ navigational guide, not a complete filesystem inventory.
   round trips, overwrite/atomicity and read/write command integration.
 - `tests/unit/test_data_profile.py` covers schema, missingness,
   uniqueness, duplicates, descriptive profiling and profile commands.
+- `tests/unit/test_python_adapters.py` covers structured Python
+  descriptive, normality, correlation and t-test adapters.
 - `tests/unit/test_results.py` covers the structured result
   envelope contract, validation and conversion rules.
 - `tests/unit/test_data_wrangler.py` checks the table and sequence operations

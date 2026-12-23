@@ -84,9 +84,17 @@ def test_ttest_tables_preserve_fields():
         results.to_json(env)
 
 
-def test_legacy_parity_and_exception_propagation():
+def test_legacy_parity_and_exception_propagation(monkeypatch):
     assert isinstance(base.arithmeticMean([1, 2, 3]), float)
-    assert isinstance(base.correlatePearson([1, 2, 3], [1, 2, 4]),
-                      pd.DataFrame)
-    with pytest.raises(Exception):
-        adapters.arithmeticMean_structured([])
+    assert isinstance(
+        base.correlatePearson([1, 2, 3, 4, 5], [1, 2, 4, 4, 5]),
+        pd.DataFrame)
+    sentinel = ValueError("controlled legacy failure")
+
+    def fail(values):
+        raise sentinel
+
+    monkeypatch.setattr(adapters.base, "arithmeticMean", fail)
+    with pytest.raises(ValueError) as caught:
+        adapters.arithmeticMean_structured([1, 2, 3])
+    assert caught.value is sentinel
