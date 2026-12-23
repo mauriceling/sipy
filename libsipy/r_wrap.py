@@ -214,9 +214,10 @@ sipy_write_fragment <- function(summary_json, tables_json, metadata_json) {
     warnings_json <- paste0("[", paste(vapply(sipy_warnings,
       function(w) sipy_json_value(w), character(1)), collapse=","), "]")
     metadata_json <- sub('}$', '', metadata_json)
+    sep <- if (metadata_json == '{') '' else ','
     fragment <- paste0('{"summary":', summary_json,
       ',"tables":', tables_json, ',"figures":[],"metadata":',
-      metadata_json, ',"warnings":', warnings_json, '}}')
+      metadata_json, sep, '"warnings":', warnings_json, '}}')
     writeLines(fragment, path, useBytes=TRUE)
   }
 }
@@ -883,7 +884,108 @@ def regression_structured(df, response, predictors=None, model_type="lm",
         return _error_envelope("regression", error,
                                {"model": str(model_type).lower()})
 
-def survival_analysis(df, time, event, time2=None, method="kaplan-meier", group=None, covariates=None, plots=None, rscript_exe_path="/usr/local/bin/Rscript", cause=None, dist=None):
+_SURVIVAL_MODELS = {
+    "kaplan-meier": "fit", "log-rank": "logrank", "cox": "cox_model",
+    "cox-interaction": "interaction_model", "frailty-cox": "frailty_model",
+    "left-truncated-cox": "cox_lt_model",
+    "time-dependent-cox": "cox_td_model",
+}
+
+
+def _survival_extract(method):
+    model = _SURVIVAL_MODELS[method]
+    if method == "kaplan-meier":
+        return r"""
+        sipy_sf <- summary(fit)
+        sipy_strata <- if (is.null(sipy_sf$strata)) rep("all", length(sipy_sf$time))
+          else as.character(sipy_sf$strata)
+        sipy_rows <- vapply(seq_along(sipy_sf$time), function(i) {
+          paste0("[", sipy_json_value(sipy_strata[i]), ",",
+            sipy_json_value(sipy_sf$time[i], "survival.time"), ",",
+            sipy_json_value(sipy_sf$n.risk[i], "survival.n_risk"), ",",
+            sipy_json_value(sipy_sf$n.event[i], "survival.n_event"), ",",
+            sipy_json_value(sipy_sf$n.censor[i], "survival.n_censor"), ",",
+            sipy_json_value(sipy_sf$surv[i], "survival.survival"), ",",
+            sipy_json_value(sipy_sf$std.err[i], "survival.std_error"), ",",
+            sipy_json_value(sipy_sf$lower[i], "survival.lower"), ",",
+            sipy_json_value(sipy_sf$upper[i], "survival.upper"), "]")
+        }, character(1))
+        sipy_tables <- paste0('[{"name":"survival","columns":',
+          '["strata","time","n_risk","n_event","n_censor",',
+          '"survival","std_error","lower","upper"],"rows":[',
+          paste(sipy_rows, collapse=","), "]}]")
+        sipy_summary <- paste0('{"n":', sipy_json_value(sum(fit$n), "summary.n"),
+          ',"n_events":', sipy_json_value(sum(sipy_sf$n.event), "summary.n_events"), '}')
+        sipy_write_fragment(sipy_summary, sipy_tables, '{}')
+        """
+    if method == "log-rank":
+        return r"""
+        sipy_df <- length(logrank$n) - 1
+        sipy_groups <- names(logrank$n)
+        if (is.null(sipy_groups)) sipy_groups <- as.character(seq_along(logrank$n))
+        sipy_obs <- as.numeric(logrank$obs); sipy_exp <- as.numeric(logrank$exp)
+        sipy_rows <- vapply(seq_along(sipy_obs), function(i) {
+          paste0("[", sipy_json_value(sipy_groups[i]), ",",
+            sipy_json_value(sipy_obs[i], "observed_expected.observed"), ",",
+            sipy_json_value(sipy_exp[i], "observed_expected.expected"), "]")
+        }, character(1))
+        sipy_tables <- paste0('[{"name":"observed_expected","columns":',
+          '["group","observed","expected"],"rows":[',
+          paste(sipy_rows, collapse=","), "]}]")
+        sipy_summary <- paste0('{"chisq":',
+          sipy_json_value(unname(logrank$chisq), "summary.chisq"),
+          ',"df":', sipy_json_value(sipy_df, "summary.df"),
+          ',"p_value":', sipy_json_value(
+            pchisq(logrank$chisq, sipy_df, lower.tail=FALSE), "summary.p_value"),
+          ',"n":', sipy_json_value(sum(logrank$n), "summary.n"),
+          ',"n_events":', sipy_json_value(sum(sipy_obs), "summary.n_events"), '}')
+        sipy_write_fragment(sipy_summary, sipy_tables, '{}')
+        """
+    return r"""
+        sipy_fit <- MODEL_PLACEHOLDER
+        sipy_s <- summary(sipy_fit)
+        sipy_coef <- sipy_s$coefficients
+        sipy_ci <- sipy_s$conf.int
+        sipy_rows <- character(0)
+        if (!is.null(sipy_coef) && nrow(sipy_coef) > 0) {
+          sipy_rows <- vapply(seq_len(nrow(sipy_coef)), function(i) {
+            paste0("[", sipy_json_value(trimws(rownames(sipy_coef)[i])), ",",
+              sipy_json_value(sipy_coef[i, "coef"], "coefficients.coef"), ",",
+              sipy_json_value(sipy_coef[i, "exp(coef)"], "coefficients.exp_coef"), ",",
+              sipy_json_value(sipy_coef[i, "se(coef)"], "coefficients.std_error"), ",",
+              sipy_json_value(sipy_coef[i, "z"], "coefficients.z"), ",",
+              sipy_json_value(sipy_coef[i, "Pr(>|z|)"], "coefficients.p_value"), ",",
+              sipy_json_value(if (is.null(sipy_ci)) NA else sipy_ci[i, "lower .95"], "coefficients.lower"), ",",
+              sipy_json_value(if (is.null(sipy_ci)) NA else sipy_ci[i, "upper .95"], "coefficients.upper"), "]")
+          }, character(1))
+        }
+        sipy_tables <- paste0('[{"name":"coefficients","columns":',
+          '["term","coef","exp_coef","std_error","z","p_value",',
+          '"lower","upper"],"rows":[',
+          paste(sipy_rows, collapse=","), "]}]")
+        sipy_num <- function(x, field) tryCatch(
+          if (is.null(x) || length(x) == 0) "null"
+          else sipy_json_value(unname(as.numeric(x[1])), field),
+          error=function(e) "null")
+        sipy_summary <- paste0('{"n":', sipy_num(sipy_fit$n, "summary.n"),
+          ',"n_events":', sipy_num(sipy_fit$nevent, "summary.n_events"),
+          ',"concordance":', sipy_num(sipy_s$concordance[1], "summary.concordance"),
+          ',"loglik":', sipy_num(sipy_fit$loglik[length(sipy_fit$loglik)], "summary.loglik"),
+          ',"wald_statistic":', sipy_num(sipy_s$waldtest[1], "summary.wald_statistic"),
+          ',"wald_p_value":', sipy_num(sipy_s$waldtest[3], "summary.wald_p_value"),
+          ',"lr_statistic":', sipy_num(sipy_s$logtest[1], "summary.lr_statistic"),
+          ',"lr_p_value":', sipy_num(sipy_s$logtest[3], "summary.lr_p_value"),
+          ',"score_statistic":', sipy_num(sipy_s$sctest[1], "summary.score_statistic"),
+          ',"score_p_value":', sipy_num(sipy_s$sctest[3], "summary.score_p_value"),
+          ',"frailty_variance":', sipy_num(
+            if (is.null(sipy_fit$history)) NULL else
+              sipy_fit$history[[1]]$theta, "summary.frailty_variance"), '}')
+        sipy_write_fragment(sipy_summary, sipy_tables, '{}')
+        """.replace("MODEL_PLACEHOLDER", model)
+
+
+
+def _survival_analysis_impl(df, time, event, time2=None, method="kaplan-meier", group=None, covariates=None, plots=None, rscript_exe_path="/usr/local/bin/Rscript", cause=None, dist=None, structured=False):
     """
     Run survival analysis in R via subprocess from Python.
 
@@ -953,7 +1055,8 @@ def survival_analysis(df, time, event, time2=None, method="kaplan-meier", group=
     >>> survival_analysis(df, time="time", event="event", method="cox", group="sex", plots=["survival"])
     Fits a Cox proportional hazards model by sex and saves survival curves.
     """
-    rscript_exe_path = _validate_executable(rscript_exe_path)
+    if not structured:
+        rscript_exe_path = _validate_executable(rscript_exe_path)
     method = str(method).lower()
     valid_methods = {
         "aft", "competing-risks", "cox", "cox-interaction",
@@ -964,6 +1067,11 @@ def survival_analysis(df, time, event, time2=None, method="kaplan-meier", group=
     }
     if method not in valid_methods:
         raise ValueError(f"Invalid method: {method}")
+    if structured and method not in {
+            "kaplan-meier", "log-rank", "cox", "cox-interaction",
+            "frailty-cox", "left-truncated-cox", "time-dependent-cox"}:
+        raise ValueError(
+            f"method '{method}' is stdout-only; no structured result")
     for argument, value in (("time", time), ("event", event)):
         if not isinstance(value, str) or not value:
             raise ValueError(f"{argument} must be a non-empty string")
@@ -1237,7 +1345,8 @@ def survival_analysis(df, time, event, time2=None, method="kaplan-meier", group=
             """
         }
 
-        r_script = f"""
+        encoder = (_R_JSON_ENCODER + "\nSys.setenv(SIPY_RESULT_PATH = " + _r_string(result_path) + ")\n") if structured else ""
+        r_script = encoder + f"""
         {ensure_r_package('survival')}
         library(survival)
 
@@ -1257,8 +1366,49 @@ def survival_analysis(df, time, event, time2=None, method="kaplan-meier", group=
             dev.off()
             """
 
+        if structured:
+            r_script = r_script + (
+                "\ntryCatch({" + _survival_extract(method) + "}, "
+                "error=function(e) sipy_write_fragment('{}', '[]', "
+                "paste0('{\"extraction_error\":', "
+                "sipy_json_value(conditionMessage(e)), '}')))\n")
         _write_r_script(r_script_path, r_script)
+        if structured:
+            return _structured_run(rscript_exe_path, r_script_path,
+                                   result_path, "survival",
+                                   {"method": method})
         return _run_rscript(rscript_exe_path, r_script_path)
+
+
+def survival_analysis(df, time, event, time2=None, method="kaplan-meier",
+                      group=None, covariates=None, plots=None,
+                      rscript_exe_path="/usr/local/bin/Rscript",
+                      cause=None, dist=None):
+    """Legacy survival analysis; returns list of stdout lines."""
+    return _survival_analysis_impl(
+        df, time, event, time2=time2, method=method, group=group,
+        covariates=covariates, plots=plots,
+        rscript_exe_path=rscript_exe_path, cause=cause, dist=dist)
+
+
+def survival_analysis_structured(df, time, event, time2=None,
+                                 method="kaplan-meier", group=None,
+                                 covariates=None, plots=None,
+                                 rscript_exe_path="/usr/local/bin/Rscript",
+                                 cause=None, dist=None):
+    """Structured survival result envelope (P17-03-I05).
+
+    Kaplan-Meier, log-rank and the Cox family return structured
+    summaries/tables from actual R objects; other methods raise
+    ValueError. Input validation raises; execution failures return
+    error/partial envelopes.
+    """
+    return _survival_analysis_impl(
+        df, time, event, time2=time2, method=method, group=group,
+        covariates=covariates, plots=plots,
+        rscript_exe_path=rscript_exe_path, cause=cause, dist=dist,
+        structured=True)
+
 
 def execute(r_script_path, kwargs, rscript_exe_path="/usr/local/bin/Rscript"):
     """Execute an R script with keyword arguments as distinct argv values."""

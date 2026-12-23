@@ -631,3 +631,91 @@ def test_regression_structured_real_r_poisson():
     assert envelope["summary"]["n"] == 6
     assert envelope["summary"]["aic"] is not None
     assert envelope["tables"][0]["rows"][1][0] == "x"
+
+
+def _survival_df():
+    return pd.DataFrame({
+        "time": [1, 2, 3, 4, 5, 6, 7, 8],
+        "event": [1, 1, 0, 1, 1, 0, 1, 1],
+        "group": ["a", "a", "a", "a", "b", "b", "b", "b"],
+        "age": [20, 30, 40, 50, 25, 35, 45, 55]})
+
+
+@pytest.mark.parametrize("method,fragment", [
+    ("kaplan-meier", {"summary": {"n": 8, "n_events": 6},
+                      "tables": [{"name": "survival",
+                                  "columns": ["strata", "time"],
+                                  "rows": [["group=a", 1]]}],
+                      "figures": [], "metadata": {}}),
+    ("log-rank", {"summary": {"chisq": 1.5, "df": 1, "p_value": 0.22,
+                              "n": 8, "n_events": 6},
+                  "tables": [], "figures": [], "metadata": {}}),
+    ("cox", {"summary": {"n": 8, "n_events": 6, "concordance": 0.7},
+             "tables": [{"name": "coefficients",
+                         "columns": ["term", "coef"],
+                         "rows": [["age", 0.1]]}],
+             "figures": [], "metadata": {}}),
+])
+def test_survival_structured_mocked(monkeypatch, fake_rscript, method,
+                                    fragment):
+    import json as _json
+    captured = {}
+
+    def fake_run(command, **kwargs):
+        script = Path(command[2]).read_text(encoding="utf-8")
+        captured["script"] = script
+        Path(kwargs["env"]["SIPY_RESULT_PATH"]).write_text(
+            _json.dumps(fragment), encoding="utf-8")
+        return subprocess.CompletedProcess(command, 0, "out\n", "")
+
+    monkeypatch.setattr(r_wrap.subprocess, "run", fake_run)
+    envelope = r_wrap.survival_analysis_structured(
+        _survival_df(), "time", "event", method=method, group="group",
+        covariates=["age"], rscript_exe_path=str(fake_rscript))
+    assert envelope["status"] == "ok"
+    assert envelope["language"] == "r"
+    assert envelope["operation"] == "survival"
+    assert envelope["metadata"]["method"] == method
+    assert envelope["summary"] == fragment["summary"]
+    assert "sipy_write_fragment" in captured["script"]
+    from libsipy import results
+    results.to_json(envelope)
+
+
+def test_survival_structured_stdout_only_rejected(fake_rscript):
+    with pytest.raises(ValueError, match="stdout-only"):
+        r_wrap.survival_analysis_structured(
+            _survival_df(), "time", "event", method="aft",
+            rscript_exe_path=str(fake_rscript))
+
+
+def test_survival_structured_missing_r_error_envelope(tmp_path):
+    envelope = r_wrap.survival_analysis_structured(
+        _survival_df(), "time", "event", method="cox",
+        covariates=["age"],
+        rscript_exe_path=str(tmp_path / "missing-Rscript"))
+    assert envelope["status"] == "error"
+    assert envelope["error"]["returncode"] is None
+
+
+@pytest.mark.skipif(utils.find_R_executable() is None,
+                    reason="R not available")
+@pytest.mark.parametrize("method", ["kaplan-meier", "log-rank", "cox"])
+def test_survival_structured_real_r(method):
+    envelope = r_wrap.survival_analysis_structured(
+        _survival_df(), "time", "event", method=method, group="group",
+        covariates=["age"] if method == "cox" else None,
+        rscript_exe_path=utils.find_R_executable())
+    assert envelope["status"] == "ok", envelope
+    assert envelope["summary"].get("n") == 8, envelope
+    assert envelope["summary"]["n_events"] == 6
+    if method == "kaplan-meier":
+        table = envelope["tables"][0]
+        assert table["name"] == "survival"
+        assert table["rows"]
+        assert 0 <= table["rows"][0][5] <= 1
+    elif method == "log-rank":
+        assert envelope["summary"]["df"] == 1
+        assert envelope["summary"]["p_value"] is not None
+    else:
+        assert envelope["tables"][0]["rows"][0][0] == "age"

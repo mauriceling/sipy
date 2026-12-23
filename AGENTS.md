@@ -647,3 +647,5 @@ Use risk-based review and proportionate testing. Passing tests are evidence for 
 Do not make unauthorised changes.
 
 Do not commit or push without explicit project-owner permission.
+
+- P17-03-I05 (structured R survival): survival_analysis_structured() implemented for kaplan-meier, log-rank and Cox family (cox, cox-interaction, frailty-cox, left-truncated-cox, time-dependent-cox) via embedded base-R encoder and SIPY_RESULT_PATH sidecar; other survival methods stdout-only in structured API; legacy survival_analysis() unchanged. Implementation complete; authoritative validation, independent review and formal acceptance pending (not accepted or closed).
