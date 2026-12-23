@@ -30,6 +30,16 @@ def test_normality_mapping_and_degenerate():
     statistic, p_value = base.shapiroWilkNormalityTest([1, 2, 3, 4, 5])
     assert envelope["summary"]["statistic"] == pytest.approx(statistic)
     assert envelope["summary"]["p_value"] == pytest.approx(p_value)
+    values = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    for name in ("jarqueBeraNormalityTest", "skewNormalityTest",
+                 "kurtosisNormalityTest"):
+        env = getattr(adapters, name + "_structured")(values)
+        statistic, p_value = getattr(base, name)(values)
+        assert env["operation"] == name
+        assert env["metadata"] == {"function": name}
+        assert env["summary"]["statistic"] == pytest.approx(statistic)
+        assert env["summary"]["p_value"] == pytest.approx(p_value)
+        results.to_json(env)
     degenerate = adapters.shapiroWilkNormalityTest_structured([5, 5, 5])
     assert degenerate["summary"] == {"statistic": None, "p_value": None}
     assert degenerate["metadata"]["warnings"]

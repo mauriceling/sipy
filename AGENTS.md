@@ -139,11 +139,11 @@ Environment: Conda `sipy`, Python 3.13.13, pytest 8.4.2.
 
 Latest authoritative full-suite result, reported by the project owner on 2026-12-23:
 
-- Tests collected: 742
-- Passed: 742
+- Tests collected: 747
+- Passed: 747
 - Failed: 0
 - Warnings: 9
-- Execution time: 26.27 seconds
+- Execution time: 28.80 seconds
 - `git diff --check`: clean
 
 The full suite included the available optional Julia, Jupyter and R integration tests, which passed in the project owner's environment.
@@ -626,7 +626,7 @@ I01, I02 and I03 are accepted.
 
 The next planned implementation is:
 
-**P17-03-I04: Python Statistical Result Adapters - IMPLEMENTED, authoritative validation completed (747 passed, 11 warnings, git diff --check clean), independent review conducted, review corrections pending; formal acceptance and closure remain pending (not accepted or closed).**
+**P17-03-I04: Python Statistical Result Adapters - IMPLEMENTED, implementation complete, I04-R01 corrections complete, authoritative validation 747 passed / 9 warnings, independent review corrections completed, final independent review pending; formal acceptance and closure pending (not accepted or closed).**
 
 New `libsipy/python_adapters.py` provides additive `*_structured()` adapters calling legacy `libsipy.base` functions unchanged: descriptive scalars (summary `value`), normality tests (summary `statistic`/`p_value`, degenerate NaN becomes None with warnings), Pearson/Spearman/Kendall correlations and four t-tests (Pingouin DataFrames via `table_from_dataframe`, array-like `CI95%`/`CI95` expanded in place to numeric lower/upper columns on a copy, correlation summary `n`/`r`/`p_value` when present). Operation is the exact legacy function name, language `python`, metadata `{"function": name}`. In-process legacy exceptions propagate unchanged, not as error envelopes. Focused tests in `tests/unit/test_python_adapters.py` (supporting isolated run 5 passed; authoritative validation outstanding). Command-handler migration remains deferred.
 
