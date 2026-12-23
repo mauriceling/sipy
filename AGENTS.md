@@ -66,6 +66,16 @@ Whenever an approved change creates, removes or materially changes the responsib
 
 Keep task-specific instructions out of this project-wide document unless they establish a standing rule.
 
+Documentation responsibilities:
+
+- `AGENTS.md`: development instructions and authoritative project status.
+- `file_listing.md`: repository structure and file responsibilities.
+- `docs/ideas.md`: exploratory register of unapproved ideas and
+  possibilities. Recording an idea there does not authorise implementation
+  or constitute a roadmap commitment.
+- Formal proposals and accepted decisions: handled through the established
+  assessment process.
+
 The project owner handles all Git commits and pushes unless explicitly authorising otherwise.
 
 ## 5. Development Workflow

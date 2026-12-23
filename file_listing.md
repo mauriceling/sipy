@@ -200,6 +200,9 @@ environment snapshots.
 - `docs/testing.md` describes the pytest workflow and test organization.
 - `docs/dependency-management.md` explains dependency declarations and the
   current development and deployment interpreter policy.
+- `docs/ideas.md` is the exploratory register for unapproved project ideas
+  and possibilities; entries are not approved features or roadmap
+  commitments.
 - `CITATION.cff` provides software citation metadata and preferred
   publications.
 - `LICENSE` contains the project's GNU General Public License terms.
