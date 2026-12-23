@@ -37,7 +37,6 @@ def make_kernel(shell=None):
     instance.execution_count = 1
     instance._active_threads = []
     instance._active_threads_lock = threading.Lock()
-    instance._max_concurrent_threads = 10
     instance._max_output_size = 1048576
     instance._security_enabled = True
     instance._exec_timeout = 5
@@ -429,6 +428,61 @@ def test_init_import_failure(fake_sipy_dir, tmp_path):
     assert instance.sipy_shell is None
 
 
+def test_single_execution_policy_ignores_max_threads_env(
+        fake_sipy_dir, monkeypatch, caplog):
+    # SIPY_MAX_THREADS is accepted for compatibility, but no value
+    # enables concurrent SiPy execution.
+    monkeypatch.setenv("SIPY_MAX_THREADS", "8")
+    with caplog.at_level(logging.WARNING, logger="sipy.kernel"):
+        instance = SiPyKernel()
+    assert instance.sipy_ready is True
+    assert not hasattr(instance, "_max_concurrent_threads")
+    assert any("SIPY_MAX_THREADS" in record.message
+               and "one" in record.message
+               for record in caplog.records)
+
+
+@pytest.mark.parametrize("value", ["abc", "0", "-2", "1"])
+def test_max_threads_env_accepted_without_enabling_concurrency(
+        fake_sipy_dir, monkeypatch, value):
+    monkeypatch.setenv("SIPY_MAX_THREADS", value)
+    instance = SiPyKernel()
+    assert instance.sipy_ready is True
+    assert not hasattr(instance, "_max_concurrent_threads")
+
+
+def test_second_cell_rejected_while_worker_alive_then_succeeds(kernel):
+    release = threading.Event()
+    entered = threading.Event()
+
+    def slow(line):
+        entered.set()
+        release.wait(5)
+        return "done"
+
+    kernel.sipy_shell.interpret = slow
+    kernel._exec_timeout = 1
+    reply = kernel.do_execute("slow", silent=False)
+    assert entered.is_set()
+    assert reply["ename"] == "SiPyExecutionTimeout"
+    assert len(kernel._active_threads) == 1
+
+    reply = kernel.do_execute("second", silent=False)
+    assert reply["status"] == "error"
+    assert reply["ename"] == "SiPyExecutionBusy"
+    assert len(kernel._active_threads) == 1
+
+    release.set()
+    deadline = time.time() + 5
+    while kernel._active_threads and time.time() < deadline:
+        time.sleep(0.01)
+    assert kernel._active_threads == []
+
+    kernel.sipy_shell.interpret = FakeShell().interpret
+    reply = kernel.do_execute("after", silent=False)
+    assert reply["status"] == "ok"
+
+
 def test_init_shell_without_interpret(fake_sipy_dir, tmp_path):
     (tmp_path / "sipy.py").write_text(
         "class SiPy_Shell:\n    pass\n", encoding="utf-8")
@@ -438,10 +492,6 @@ def test_init_shell_without_interpret(fake_sipy_dir, tmp_path):
 
 
 @pytest.mark.parametrize("name,value,attr,expected", [
-    ("SIPY_MAX_THREADS", "abc", "_max_concurrent_threads", 10),
-    ("SIPY_MAX_THREADS", "0", "_max_concurrent_threads", 10),
-    ("SIPY_MAX_THREADS", "-2", "_max_concurrent_threads", 10),
-    ("SIPY_MAX_THREADS", "3", "_max_concurrent_threads", 3),
     ("SIPY_MAX_OUTPUT_SIZE", "xyz", "_max_output_size", 1048576),
     ("SIPY_MAX_OUTPUT_SIZE", "0", "_max_output_size", 1048576),
     ("SIPY_EXEC_TIMEOUT", "xyz", "_exec_timeout", 30),

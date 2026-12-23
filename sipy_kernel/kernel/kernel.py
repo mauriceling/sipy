@@ -210,7 +210,6 @@ class SiPyKernel(Kernel):
         self._active_threads = []
         self._active_threads_lock = threading.Lock()
         self._security_enabled = True
-        self._max_concurrent_threads = 10
         self._max_output_size = 1048576
         self._exec_timeout = None
         # Version checks for compatibility
@@ -246,10 +245,18 @@ class SiPyKernel(Kernel):
         # Configurable security mode
         self._security_enabled = os.environ.get("SIPY_SECURITY_ENABLED", "true").lower() in ("true", "1", "yes")
 
-        # Resource monitoring: thread limits and output limits.
-        # Malformed or non-positive values fall back to the defaults
-        # rather than aborting or partially initializing the kernel.
-        self._max_concurrent_threads = self._positive_int_env("SIPY_MAX_THREADS", 10)
+        # Single-execution policy: at most one SiPy worker may execute
+        # at a time, because workers share one SiPy_Shell instance and
+        # redirect_stdout/redirect_stderr are process-wide.
+        # SIPY_MAX_THREADS is still accepted and validated for
+        # compatibility, but no value enables concurrent SiPy
+        # execution; values other than 1 are ignored with a warning
+        # once the logger is configured below.
+        requested_max_threads = self._positive_int_env(
+            "SIPY_MAX_THREADS", 1)
+        # Output limits: malformed or non-positive values fall back to
+        # the defaults rather than aborting or partially initializing
+        # the kernel.
         self._max_output_size = self._positive_int_env("SIPY_MAX_OUTPUT_SIZE", 1048576)
         self._exec_timeout = self._positive_int_env("SIPY_EXEC_TIMEOUT", 30) \
             if os.environ.get("SIPY_EXEC_TIMEOUT") is not None else None
@@ -277,6 +284,13 @@ class SiPyKernel(Kernel):
             ch.setFormatter(logging.Formatter("%(levelname)s: %(message)s"))
             self._log.addHandler(ch)
 
+        if os.environ.get("SIPY_MAX_THREADS") is not None \
+                and requested_max_threads != 1:
+            self._log.warning(
+                "SIPY_MAX_THREADS=%s is accepted for compatibility "
+                "but ignored: the SiPy kernel executes at most one "
+                "cell at a time",
+                os.environ.get("SIPY_MAX_THREADS"))
         self._log.debug("Initialization starting, cwd=%s", os.getcwd())
         sipy_py_env = os.environ.get("SIPY_PY", "")
         sipy_py = Path(sipy_py_env).expanduser() if sipy_py_env else None
@@ -668,8 +682,8 @@ class SiPyKernel(Kernel):
             # One cell at a time: workers share the same SiPy shell and
             # redirect_stdout/redirect_stderr are process-wide, so a
             # still-running (e.g. timed-out) worker must finish before
-            # another cell may execute. The configured thread limit is
-            # also honoured against actually-alive workers.
+            # another cell may execute. SIPY_MAX_THREADS does not
+            # relax this single-execution policy.
             if not hasattr(self, "_active_threads_lock"):
                 self._active_threads_lock = threading.Lock()
             if not hasattr(self, "_active_threads"):
@@ -678,28 +692,20 @@ class SiPyKernel(Kernel):
             with self._active_threads_lock:
                 self._active_threads[:] = [
                     t for t in self._active_threads if t.is_alive()]
-                active_count = len(self._active_threads)
-                busy = active_count > 0
-                over_limit = active_count >= max(
-                    1, self._positive_int(
-                        getattr(self, "_max_concurrent_threads", None), 10))
-                if not busy and not over_limit:
+                busy = len(self._active_threads) > 0
+                if not busy:
                     self._active_threads.append(thread)
-            if busy or over_limit:
-                if busy:
-                    msg = ("A previous SiPy execution is still running "
-                           "(it may have timed out and was not cancelled). "
-                           "Wait for it to finish before running another cell.")
-                    ename = "SiPyExecutionBusy"
-                else:
-                    msg = f"Too many concurrent executions. Maximum allowed: {self._max_concurrent_threads}"
-                    ename = "ThreadLimitError"
+            if busy:
+                msg = ("A previous SiPy execution is still running "
+                       "(it may have timed out and was not cancelled). "
+                       "Wait for it to finish before running another cell.")
+                ename = "SiPyExecutionBusy"
                 self._log.warning(msg)
                 if not silent:
                     try:
                         self.send_response(self.iopub_socket, "stream", {"name": "stderr", "text": msg + "\n"})
                     except Exception as e:
-                        self._log.error("Failed to send thread limit response: %s", e)
+                        self._log.error("Failed to send busy response: %s", e)
                 return {
                     "status": "error",
                     "execution_count": self.execution_count,

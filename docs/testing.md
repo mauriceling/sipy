@@ -92,6 +92,8 @@ python -m pytest tests/optional/test_jupyter_kernel_optional.py -rs
 
 Core Python testing does not require a live Jupyter process.
 
+The kernel enforces a single-execution policy: at most one SiPy worker executes at a time, a cell submitted while a previous (for example timed-out) worker remains alive is rejected with `SiPyExecutionBusy`, and execution resumes once that worker finishes. `SIPY_MAX_THREADS` is accepted for compatibility only and does not enable concurrent SiPy execution; the kernel unit tests cover this policy.
+
 ## Test isolation
 
 Initial tests use deterministic in-memory inputs and do not access files, external runtimes or network resources. Future tests should use temporary directories for file operations and must not overwrite repository data or execution logs.
