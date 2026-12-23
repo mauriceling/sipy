@@ -276,10 +276,11 @@ def make_envelope(language, operation, summary=None, tables=None,
 def table_from_dataframe(name, df):
     """Convert a DataFrame to an envelope table, preserving order.
 
-    Column names must be strings. Cell values follow the envelope
-    conversion rules (missing/non-finite to None, list cells such as
-    Pingouin confidence intervals kept as primitive lists,
-    unsupported objects marked explicitly).
+    Column names must be strings. Missing and non-finite cell values
+    are converted to None, with warnings generated for non-finite
+    values; list cells such as Pingouin confidence intervals are kept
+    as primitive lists. Unsupported table-cell objects raise
+    ValueError.
     """
     if not isinstance(name, str) or not name:
         raise ValueError("table name must be a non-empty string")
