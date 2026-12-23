@@ -544,15 +544,60 @@ Recommendation: **Phase 1.6: COMPLETE**, formally closed by the project owner.
 
 P17-01: deferred pending ProjEB reaching a sufficiently stable stage. P17-02 is independent of P17-01 and ProjEB.
 
-#### P17-02: Data import, export and profiling
+#### P17-02: Data Import, Export and Profiling
 
-Status: IMPLEMENTED, AWAITING AUTHORITATIVE VALIDATION, INDEPENDENT REVIEW AND PROJECT-OWNER ACCEPTANCE. Do not mark P17-02 complete until accepted. Independent of P17-01; no project structures, manifests, directories or ProjEB integration.
+**Status: IMPLEMENTED, VALIDATED, INDEPENDENTLY REVIEWED, COMMITTED AND PUSHED. AWAITING FORMAL PROJECT-OWNER ACCEPTANCE.**
 
-- `libsipy/data_io.py` provides `read_data(source, format=None, **options)` and `write_data(df, destination, format=None, overwrite=False, **options)` with per-format option allow-lists; unknown options raise `ValueError`, missing openpyxl raises a clear `ImportError`, legacy XLS is unsupported (no xlrd), Excel `range=` is deferred. Formats: CSV/TSV and JSON (core), XLSX via optional openpyxl. `write_data` refuses overwrite unless `overwrite=True` and writes via temporary file plus atomic replacement.
-- `libsipy/data_profile.py` provides `schema`, `missingness`, `uniqueness`, `duplicates`, `describe_columns`, `profile`, `format_schema`, `format_profile` returning JSON-friendly primitives (undefined statistics are `None`, datetimes ISO strings); no file I/O, no type coercion, unhashable values report unsupported metrics with reasons. `libsipy/data_wrangler.py` APIs are unchanged.
-- Commands: `do_read` extended with options and `read json` (legacy forms and messages preserved), new `write <variable> {csv|tsv|excel|json} <file> [options]` with overwrite protection, new `profile` command (schema/missing/unique/duplicates/describe/full); `describe` unchanged; legacy `let <variable> csv <filename>` retains index=False overwrite behaviour. Shared option-conversion helper at the handler boundary. Same plain-text output in CLI and Jupyter.
-- Tests: `tests/unit/test_data_io.py` and `tests/unit/test_data_profile.py` (24 tests) cover import/export options and round trips, overwrite/atomicity, profiling definitions and degenerate inputs, and command integration including legacy forms. Supporting isolated run: 24 passed. Authoritative Python 3.13.13 validation, review, commit and push remain outstanding.
-- Documentation: `docs/data_management.md` added; `file_listing.md` and `README.md` updated.
+Implementation and all six independent review corrections are complete. Do not mark P17-02 formally complete until the project owner accepts it.
+
+**Implementation**
+
+- `libsipy/data_io.py` provides `read_data(source, format=None, **options)` and `write_data(df, destination, format=None, overwrite=False, **options)`. It supports CSV, TSV, JSON and XLSX through optional `openpyxl`. Format-specific option allow-lists reject unknown options. Missing `openpyxl` produces a clear `ImportError`. Legacy XLS remains unsupported; Excel `range=` is deferred. New exports refuse to overwrite existing files unless `overwrite=True` and use temporary-file replacement to protect against incomplete writes.
+- `libsipy/data_profile.py` provides `schema`, `missingness`, `uniqueness`, `duplicates`, `describe_columns`, `profile`, `format_schema` and `format_profile`. Structured reports use JSON-compatible representations, `None` for undefined statistics, ISO-formatted datetimes and explicit unsupported-value representations. Unhashable values produce documented unsupported metrics where required. Per-column deep memory excludes the index; index memory is reported separately and included exactly once in total memory. No automatic cleaning, coercion or file I/O is performed.
+- `sipy.py` integrates configurable `read`, new `write` and new `profile` commands. Legacy CSV and Excel read forms retain their behaviour and messages. The legacy `let <variable> csv <filename>` export retains its existing overwrite and `index=False` behaviour. The existing `describe` command is unchanged. Unsupported import formats raise a clear `ValueError`.
+- `libsipy/data_wrangler.py` APIs remain unchanged.
+- CLI and Jupyter use the same plain-text command output.
+
+**Independent review corrections**
+
+All six findings from the independent review were resolved:
+
+1. Restored the accepted Phase 1.6 and Phase 1.7 project history in `AGENTS.md`, including the P17-01 deferral pending ProjEB stability.
+2. Fixed formatted profile and duplicate-command handling of unsupported duplicate metrics.
+3. Added explicit validation for import option interactions involving `header`, `names`, `columns`, `dtype` and `parse_dates`.
+4. Corrected schema memory accounting to avoid counting the index repeatedly.
+5. Replaced silent stringification of unsupported objects with explicit JSON-compatible representations identifying the unsupported type.
+6. Changed unknown import formats to raise a clear validation error while preserving legacy CSV and Excel forms.
+
+**Tests and authoritative validation**
+
+- Focused tests: `tests/unit/test_data_io.py` and `tests/unit/test_data_profile.py`.
+- Focused validation on Python 3.13.13: **29 passed in 3.59 seconds**.
+- Full regression suite on Python 3.13.13, pytest 8.4.2: **681 passed, 9 warnings in 17.19 seconds**.
+- `git diff --check`: clean.
+- The nine warnings are non-blocking and originate from the existing Shapiro-Wilk short-sample test, Pingouin/Pandas warnings, a Pingouin numerical warning, the Pingouin skipped-correlation warning and the Seaborn/Matplotlib `vert` deprecation.
+
+**Documentation and project files**
+
+- Added `docs/data_management.md`.
+- Updated `README.md` and `file_listing.md`.
+- Updated `AGENTS.md` to record implementation and review status.
+- No change to the portable runtime or mandatory dependencies.
+
+**Git status**
+
+- Correction commit: `1c0228b16072e8df3c798223111c9f9ce6f57215`.
+- Changes committed and pushed to GitHub `main`.
+- Formal project-owner acceptance remains pending.
+
+**Scope and limitations**
+
+- No automatic data cleaning, imputation, anomaly detection, schema inference framework or validation rules engine.
+- No Excel `range=` support in this implementation.
+- No legacy `.xls` support or mandatory Excel dependency.
+- No project directory, manifest or ProjEB integration. P17-02 remains independent of deferred P17-01.
+
+**Disposition: IMPLEMENTED, VALIDATED AND INDEPENDENTLY REVIEWED. AWAITING PROJECT-OWNER ACCEPTANCE.**
 
 ## General Expectations
 
