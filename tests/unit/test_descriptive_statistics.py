@@ -1,3 +1,5 @@
+import math
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -511,6 +513,45 @@ def test_distribution_fit_uses_declared_scipy_dependency():
         DistributionFit([1, 2, 3, 4], distributions=["not-a-distribution"])
     with pytest.raises(ValueError, match="constant"):
         DistributionFit([1, 1, 1, 1])
+
+
+@pytest.mark.parametrize(
+    ("values", "distribution", "returned_parameter_count", "free_parameter_count"),
+    [
+        # norm estimates location and scale: both returned parameters are free.
+        ([1, 2, 3, 4, 5, 6], "norm", 2, 2),
+        # gamma returns shape, fixed location, and scale.
+        ([1, 2, 3, 4, 5, 6], "gamma", 3, 2),
+        # expon returns fixed location and estimated scale.
+        ([1, 2, 3, 4, 5, 6], "expon", 2, 1),
+        # beta returns two shapes plus fixed location and scale.
+        ([0.1, 0.25, 0.4, 0.55, 0.7, 0.9], "beta", 4, 2),
+    ],
+)
+def test_distribution_fit_aic_bic_count_only_free_parameters(
+    values, distribution, returned_parameter_count, free_parameter_count
+):
+    result = DistributionFit(values, distributions=[distribution])
+    row = result.iloc[0]
+
+    assert result.columns.tolist() == [
+        "distribution",
+        "parameters",
+        "log_likelihood",
+        "aic",
+        "bic",
+        "ks_statistic",
+        "ks_pvalue",
+    ]
+    assert row["distribution"] == distribution
+    assert len(row["parameters"]) == returned_parameter_count
+    assert row["aic"] == pytest.approx(
+        2 * free_parameter_count - 2 * row["log_likelihood"]
+    )
+    assert row["bic"] == pytest.approx(
+        free_parameter_count * math.log(len(values))
+        - 2 * row["log_likelihood"]
+    )
 
 
 def _statistical_shell():

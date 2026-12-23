@@ -1022,7 +1022,9 @@ def DistributionFit(values=(1, 2, 3, 4, 5), distributions="all"):
         except Exception as exc:  # Candidate-specific fitting failures are reported together.
             failures.append(f"{name}: {exc}")
             continue
-        parameter_count = len(parameters)
+        # SciPy returns fixed parameters too; AIC/BIC penalise only the
+        # parameters freely estimated under the fitting constraints.
+        parameter_count = len(parameters) - len(fit_kwargs)
         rows.append(
             {
                 "distribution": name,
