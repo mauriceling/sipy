@@ -302,7 +302,7 @@ The eight warnings are classified as expected test behaviour or non-blocking thi
 
 Do not infer authorization for unfinished phases from this status. Wait for the project owner to provide the relevant assignment.
 
-### Phase 1.6: Optional Integration Reliability and Test Coverage. IN PROGRESS.
+### Phase 1.6: Optional Integration Reliability and Test Coverage. COMPLETE (recommended by P16-06 assessment, awaiting project-owner formal closure).
 
 **Objective**
 
@@ -356,13 +356,13 @@ Establish reliable, documented and regression-tested behaviour across SiPy's opt
 - SiPy remains a modular monolithic, single-user desktop application.
 - No multi-user server, distributed architecture, general-purpose execution sandbox, wholesale rewrite or unrelated GUI redesign is authorised by this phase.
 
-Phase 1.6 status: IN PROGRESS.
+Phase 1.6 status: COMPLETE recommended by the P16-06 final assessment; formal closure remains with the project owner.
 
 No implementation assignment is authorised merely by establishing this phase. Each assignment requires its own scoped implementation instruction from the project owner.
 
 #### P16-01: Plugin lifecycle correctness and testing
 
-Status: IMPLEMENTED, AWAITING AUTHORITATIVE VALIDATION AND REVIEW.
+Status: COMPLETE and accepted by the project owner.
 
 Lifecycle and error-handling contract:
 
@@ -383,7 +383,7 @@ Supporting validation:
 
 - Isolated Python 3.12.3 checks ran the 26 plugin-manager tests successfully, using minimal stubs only for unrelated `sipy.py` imports in the command-dispatch tests.
 - The updated sample runner was executed successfully against the sample plugin in the isolated copy.
-- Authoritative Python 3.13.13 focused/full-suite validation, `git diff --check`, review, commit, and push remain outstanding. Do not mark P16-01 complete until the project owner accepts the validated implementation.
+- Authoritative validation and independent review were completed and the project owner accepted P16-01 as complete (recorded in P16-06 housekeeping).
 
 Known limitations:
 
@@ -393,7 +393,7 @@ Known limitations:
 
 #### P16-02: R integration reliability and testing
 
-Status: IMPLEMENTED, AWAITING AUTHORITATIVE VALIDATION AND REVIEW.
+Status: COMPLETE and accepted by the project owner, including the P16-R01 review correction.
 
 Subprocess and temporary-file contract:
 
@@ -413,7 +413,7 @@ Tests added:
 Supporting validation:
 
 - Isolated Python 3.12.3 checks passed 22 mocked R integration tests; the optional real-R test skipped because Rscript was unavailable in that environment.
-- Authoritative Python 3.13.13 focused/full-suite validation, optional real-R validation where available, `git diff --check`, review, commit, and push remain outstanding. Do not mark P16-02 complete until the project owner accepts the validated implementation.
+- Authoritative validation and independent review were completed and the project owner accepted P16-02 (including P16-R01) as complete (recorded in P16-06 housekeeping).
 
 Known limitations:
 
@@ -509,7 +509,7 @@ Known limitations:
 
 #### P16-05: Plotting and display integration
 
-Status: IMPLEMENTED, AWAITING AUTHORITATIVE VALIDATION AND INDEPENDENT REVIEW. Do not mark P16-05 complete or accepted until the project owner accepts the validated implementation.
+Status: COMPLETE and accepted by the project owner, including the P16-R04 corrections.
 
 Plotting contracts and corrections:
 
@@ -522,7 +522,23 @@ Tests: `tests/unit/test_plotting.py` (27 tests) covers figure/axes creation, arg
 
 Supporting validation: isolated Python 3.12.3 run with stubbed SiPy shell dependencies passed 27 tests (1 MatplotlibDeprecationWarning from Seaborn's boxplot `vert` argument).
 
-Authoritative validation reported by the project owner (Python 3.13.13, Conda `sipy`): 74 focused tests passed, 649 full-suite tests passed, 9 warnings, and clean `git diff --check`. That run predates P16-R04, which added the plotting-to-kernel integration test and `plt.show()` failure-cleanup regression tests; those require their own validation. P16-05 remains awaiting final independent review and project-owner acceptance until the P16-R04 correction is reviewed; do not mark P16-05 complete.
+Authoritative validation reported by the project owner (Python 3.13.13, Conda `sipy`): an earlier run gave 74 focused tests passed, 649 full-suite tests passed, 9 warnings, and clean `git diff --check`, predating P16-R04. Latest authoritative results including P16-R04: 84 focused plotting/Jupyter kernel/termination tests passed with 1 warning, 652 full-suite tests passed with 9 warnings in 15.69 seconds, clean `git diff --check`, and optional R, Julia, and Jupyter tests all passed in the full suite. P16-05 including P16-R04 is COMPLETE and accepted.
+
+#### P16-06: Optional integration test profiles and final assessment
+
+Status: IMPLEMENTED, AWAITING PROJECT-OWNER FORMAL PHASE CLOSURE.
+
+Test-profile assessment:
+
+- `pytest.ini` sets `testpaths = tests`; a bare `python -m pytest` collects unit, integration, and optional tests. Directory placement alone does not make a test optional: optionality comes from explicit skip behaviour, verified by inspection and a supporting run.
+- Core profile: `python -m pytest tests/unit tests/integration`. It requires SiPy's Python runtime dependencies and pytest, but no R, Julia, Jupyter server, GUI, or network. Mocked R/Julia integration tests run without those runtimes; Jupyter kernel unit tests use mocks/fake shells and skip clearly without `ipykernel`/`jupyter_client`; plotting tests use Agg and mocked display.
+- Optional profile: `python -m pytest tests/optional -rs`. Real-R and real-Julia tests execute only when discovery finds Rscript/Julia and otherwise skip with a reason; they never launch a substitute interpreter. The real-kernel test launches the intended SiPy kernel through a temporary kernelspec and does not read or modify installed kernelspecs, and skips clearly without Jupyter dependencies or `sipy.py`. Supporting verification in an environment without R, Julia, or ipykernel: 3 skipped with informative reasons.
+- Full regression: `python -m pytest` (core plus optional; optional tests run when runtimes are installed, skip when not). Latest authoritative baseline reported by the project owner: 652 passed, 9 warnings, 15.69 seconds, clean `git diff --check`, Python 3.13.13 Conda `sipy`, with optional R/Julia/Jupyter tests passing in the full suite. The eight Phase 1.5 warnings are unchanged; the ninth is the Seaborn/Matplotlib `vert` boxplot deprecation warning. All nine are non-blocking; dependencies were not upgraded to remove the warning.
+- No `pytest.ini` or marker change was necessary; path-selected profiles are documented in `docs/testing.md`. `file_listing.md` required no change.
+
+Final assessment: P16-01 to P16-05 (including P16-R01, P16-R02, P16-R03, and P16-R04) are implemented, validated, independently reviewed, and accepted. Confirmed integration defects have regression coverage; core tests do not require optional runtimes; optional tests have clear prerequisites and skip behaviour; R, Julia, Jupyter, plotting, and display procedures are documented and reproducible; `.sipy` compatibility is preserved; no blocking defects remain within Phase 1.6 scope. Non-blocking limitations: trusted single-user execution (keyword filter is not a sandbox; plugins are trusted code), timed-out kernel workers cannot be cancelled and block subsequent cells, process-wide stdout/stderr redirection, captured-output truncation after capture, Julia `lasso` label remains an OLS demonstration, and generated Julia code may attempt package installation. Deferred: none required for closure. Not exhaustively certified: statistical/numerical correctness beyond existing tests, security against untrusted code, and multi-user/server deployment (out of scope). Passing tests are not proof of complete statistical, numerical, or security correctness.
+
+Recommendation: **Phase 1.6: COMPLETE**, subject to project-owner formal closure.
 
 ## General Expectations
 

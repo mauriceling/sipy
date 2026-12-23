@@ -22,18 +22,35 @@ python -m pip install -r requirements-dev.txt
 
 The development environment must also contain SiPy's existing runtime dependencies.
 
-## Running tests
+## Test profiles
 
-Run the complete pytest suite:
+`pytest.ini` sets `testpaths = tests`, so a bare `python -m pytest`
+collects unit, integration, and optional tests together. The profiles
+below are selected by path; no markers or extra framework are needed.
+
+**Core tests** — no R, Julia, Jupyter server, GUI, or network required.
+Mocked R/Julia/Jupyter integration unit tests live here and run without
+those runtimes; Jupyter kernel unit tests skip clearly if
+`ipykernel`/`jupyter_client` are not installed:
+
+```powershell
+python -m pytest tests/unit tests/integration
+```
+
+**Optional real-runtime tests** — execute only when the corresponding
+runtime is available, otherwise skip with an informative reason
+(`-rs` shows the reasons). They never launch a substitute interpreter
+and never modify installed Jupyter kernelspecs:
+
+```powershell
+python -m pytest tests/optional -rs
+```
+
+**Full regression** — core plus optional; optional tests run when their
+runtimes are installed and skip clearly when they are not:
 
 ```powershell
 python -m pytest
-```
-
-Run unit tests only:
-
-```powershell
-python -m pytest tests/unit
 ```
 
 Run one test file:
@@ -42,12 +59,17 @@ Run one test file:
 python -m pytest tests/unit/test_descriptive_statistics.py
 ```
 
+Core tests still require SiPy's Python runtime dependencies
+(`requirements-runtime.txt`, including Matplotlib/Seaborn for plotting
+tests) and pytest (`requirements-dev.txt`). R, Julia, and Jupyter are
+not core requirements.
+
 ## Interpreting results
 
 - A green summary indicates that collected tests passed.
 - `FAILED` entries include the test name and assertion details.
 - `ERROR` entries indicate collection, fixture or import failures.
-- `SKIPPED` entries indicate tests intentionally omitted under a future optional runtime profile.
+- `SKIPPED` entries indicate tests omitted because an optional runtime or dependency is unavailable; run with `-rs` to see the reasons.
 - A warning summary does not represent a test failure by itself, unless a test or CI policy elevates warnings later.
 
 ## Optional integrations
