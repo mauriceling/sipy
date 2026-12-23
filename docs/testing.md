@@ -92,6 +92,14 @@ python -m pytest tests/optional/test_jupyter_kernel_optional.py -rs
 
 Core Python testing does not require a live Jupyter process.
 
+Plotting tests use Matplotlib's non-interactive Agg backend and mocked display calls, so they require no GUI:
+
+```powershell
+python -m pytest tests/unit/test_plotting.py -q
+```
+
+They cover the five `libsipy.plot` functions (figure lifecycle, CLI show versus Jupyter capture, failure cleanup) and the `SiPy_Shell.do_plot()` command paths. The SiPy kernel selects Agg before importing pyplot, so notebook plotting never opens a GUI window; figures are transmitted as notebook images and closed by the kernel.
+
 The kernel enforces a single-execution policy: at most one SiPy worker executes at a time, a cell submitted while a previous (for example timed-out) worker remains alive is rejected with `SiPyExecutionBusy`, and execution resumes once that worker finishes. `SIPY_MAX_THREADS` is accepted for compatibility only and does not enable concurrent SiPy execution; the kernel unit tests cover this policy.
 
 ## Test isolation

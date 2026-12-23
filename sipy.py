@@ -2150,7 +2150,7 @@ class SiPy_Shell(object):
                     # Convert string boolean values to actual booleans (e.g., "true" -> True)
                     # Convert string integers to actual integers (e.g., "20" -> 20 for bins parameter)
                     for key in plot_kwargs:
-                        if plot_kwargs[key].lower() in ["true", "false"]:
+                        if isinstance(plot_kwargs[key], str) and plot_kwargs[key].lower() in ["true", "false"]:
                             plot_kwargs[key] = plot_kwargs[key].lower() == "true"
                         # Try to convert to int if it looks like a number
                         elif key in ["bins"]:
@@ -2175,6 +2175,10 @@ class SiPy_Shell(object):
                 plot histplot dataframe data=df.x
                 plot histplot dataframe data=df.y bins=10 kde=true
                 """
+                if "data" not in kwargs:
+                    retR = "Error: Expected format data=dataframe_name.column_name"
+                    print(retR)
+                    return retR
                 # Parse the dataframe.column format
                 d = [x.strip() for x in kwargs["data"].split(".")]
                 if len(d) != 2:
@@ -2189,7 +2193,7 @@ class SiPy_Shell(object):
                     
                     # Convert string boolean values to actual booleans
                     for key in plot_kwargs:
-                        if plot_kwargs[key].lower() in ["true", "false"]:
+                        if isinstance(plot_kwargs[key], str) and plot_kwargs[key].lower() in ["true", "false"]:
                             plot_kwargs[key] = plot_kwargs[key].lower() == "true"
                         # Try to convert to int if it looks like a number
                         elif key in ["bins"]:
@@ -2453,11 +2457,11 @@ class SiPy_Shell(object):
                                 pass
                     correlations = self.data[df_name].corr(numeric_only=True)
                     libsipy.plot.seaborn_heatmap(correlations, **plot_kwargs)
-                    retR = "Regplot plotted successfully for dataframe '%s'" % df_name
+                    retR = "Heatmap plotted successfully for dataframe '%s'" % df_name
             else:
                 retR = "Error: Unsupported data type '%s' for heatmap. Use: dataframe, df, frame, or table" % data_type
         else:
-            retR = "Unknown plot type: %s. Currently supported: histplot, boxplot, scatterplot, regplot" % plot_type
+            retR = "Unknown plot type: %s. Currently supported: histplot, boxplot, scatterplot, regplot, heatmap" % plot_type
         
         print(retR)
         return retR

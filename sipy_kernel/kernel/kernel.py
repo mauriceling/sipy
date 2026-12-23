@@ -37,6 +37,13 @@ import logging
 import importlib.metadata
 
 try:
+    # The kernel captures figures as images; it must never open a GUI
+    # window. Select the non-interactive Agg backend before importing
+    # pyplot, because backend selection after pyplot is imported is
+    # unreliable. This also governs libsipy.plot, which imports pyplot
+    # in this process.
+    import matplotlib
+    matplotlib.use('Agg')
     import matplotlib.pyplot as plt
     HAS_MATPLOTLIB = True
 except ImportError:

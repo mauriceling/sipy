@@ -506,6 +506,21 @@ Known limitations:
 - The keyword filter is not a sandbox (see above).
 - Jupyter remains optional trusted local execution; no process-based execution or new asynchronous framework was introduced.
 
+#### P16-05: Plotting and display integration
+
+Status: IMPLEMENTED, AWAITING AUTHORITATIVE VALIDATION AND INDEPENDENT REVIEW. Do not mark P16-05 complete or accepted until the project owner accepts the validated implementation.
+
+Plotting contracts and corrections:
+
+- All five `libsipy.plot` functions (`seaborn_histogram`, `seaborn_boxplot`, `seaborn_scatterplot`, `seaborn_regplot`, `seaborn_heatmap`) share one figure/axes path: a caller-supplied `ax` is honoured and its figure returned, otherwise a new figure and axes are created and the axes passed explicitly to Seaborn (the heatmap previously relied on the current axes). If plotting raises, a figure created by the function is closed so failed plots do not accumulate; a caller-supplied figure is left open. The exception propagates.
+- CLI display remains interactive (`plt.show()`); in a Jupyter kernel figures are left open for the kernel's existing capture/transmission/close mechanism, with no second transmission path. Silent and failed execution close figures (P16-04).
+- Backend: the SiPy kernel selects Matplotlib's non-interactive `Agg` backend before importing `pyplot`, so kernel plotting never opens a GUI window and backend selection does not depend on import order. `libsipy.plot` only selects `Agg` itself when pyplot has not been imported yet. Jupyter detection requires an actual IPython kernel shell or the `JPY_PARENT_PID` marker; merely importing `ipykernel` (as CLI/test processes may) no longer suppresses interactive display.
+- `SiPy_Shell.do_plot()` preserves existing command names, aliases, positional/keyword forms, and `.sipy` compatibility. Corrections: successful keyword-form heatmap now reports "Heatmap plotted successfully" instead of "Regplot"; the unknown-plot-type message lists heatmap; histogram from a DataFrame column without `data=` reports the expected format instead of raising `KeyError`; boolean/integer conversion tolerates already-converted values. Missing variables and plotting errors propagate to the interpreter's error reporting.
+
+Tests: `tests/unit/test_plotting.py` (27 tests) covers figure/axes creation, argument forwarding, caller-supplied axes, CLI show vs Jupyter no-show, repeated plotting, failure cleanup, Jupyter detection, and `do_plot` paths (histogram list/DataFrame-column, box/scatter/reg aliases, heatmap positional/keyword, type conversion, missing/invalid arguments, error propagation) using Agg and mocked display, with no GUI, Jupyter server, or network.
+
+Supporting validation: isolated Python 3.12.3 run with stubbed SiPy shell dependencies passed 27 tests (1 MatplotlibDeprecationWarning from Seaborn's boxplot `vert` argument). Authoritative Python 3.13.13 focused/full-suite validation, `git diff --check`, independent review, commit, and push remain outstanding.
+
 ## General Expectations
 
 Prioritise correctness, reliability, maintainability, numerical accuracy, data integrity and backward compatibility.

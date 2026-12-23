@@ -21,30 +21,70 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 '''
 
 import matplotlib
+import os
 import sys
 
 # Detect if running in Jupyter kernel context
 def _is_jupyter_kernel():
-    """Check if we're running in a Jupyter kernel."""
-    try:
-        # Check if ipykernel is running
-        if 'ipykernel' in sys.modules:
-            return True
-        # Check for IPython kernel
-        from IPython import get_ipython
-        if get_ipython() is not None and 'IPKernelApp' in get_ipython().config:
-            return True
-    except (ImportError, AttributeError):
-        pass
-    return False
+    """Check if we're running in a Jupyter kernel.
 
-# Use non-interactive Agg backend only in Jupyter kernel to prevent GUI initialization in thread contexts
-# Use interactive TkAgg or default for regular CLI/IDE use
-if _is_jupyter_kernel():
+    Merely importing ipykernel is not sufficient: CLI and test
+    processes may import it without serving a notebook. Require an
+    actual IPython kernel shell or the environment marker a Jupyter
+    kernel process carries.
+    """
+    if os.environ.get('JPY_PARENT_PID'):
+        return True
+    try:
+        from IPython import get_ipython
+        shell = get_ipython()
+        if shell is None:
+            return False
+        if 'IPKernelApp' in getattr(shell, 'config', {}):
+            return True
+        return type(shell).__module__.startswith('ipykernel')
+    except (ImportError, AttributeError):
+        return False
+
+# Use the non-interactive Agg backend in a Jupyter kernel to prevent
+# GUI initialization in thread contexts; the SiPy kernel also selects
+# Agg before importing pyplot. Only select a backend here when pyplot
+# has not been imported yet, so importing this module never switches
+# an already-initialised backend. Regular CLI/IDE use keeps the
+# interactive default backend.
+if _is_jupyter_kernel() and 'matplotlib.pyplot' not in sys.modules:
     matplotlib.use('Agg')
 
 import matplotlib.pyplot as plt
 import seaborn as sns
+
+
+def _seaborn_plot(plot_function, data, kwargs):
+    """Create a figure, plot into its axes, and display as appropriate.
+
+    A caller-supplied ``ax`` is honoured and its figure returned;
+    otherwise a new figure and axes are created. In CLI use the
+    figure is shown interactively; in a Jupyter kernel it is left
+    open for the kernel to capture, transmit, and close. If plotting
+    raises, a figure created here is closed so failed plots do not
+    accumulate, and the exception propagates.
+    """
+    ax = kwargs.pop('ax', None)
+    created = ax is None
+    if created:
+        fig, ax = plt.subplots()
+    else:
+        fig = ax.figure
+    try:
+        plot_function(data=data, ax=ax, **kwargs)
+    except Exception:
+        if created:
+            plt.close(fig)
+        raise
+    # Only show in CLI mode (not in Jupyter where kernel handles display)
+    if not _is_jupyter_kernel():
+        plt.show()
+    return fig
 
 def seaborn_histogram(data, **kwargs):
     '''! 
@@ -81,12 +121,8 @@ def seaborn_histogram(data, **kwargs):
         # Histogram with density instead of count
         seaborn_histogram(data, bins=12, stat='density', kde=True)
     '''
-    fig, ax = plt.subplots()
-    sns.histplot(data=data, **kwargs, ax=ax)
-    # Only show in CLI mode (not in Jupyter where kernel handles display)
-    if not _is_jupyter_kernel():
-        plt.show()
-    return fig
+    return _seaborn_plot(
+        sns.histplot, data, kwargs)
 
 def seaborn_boxplot(df, **kwargs):
     '''! 
@@ -121,12 +157,8 @@ def seaborn_boxplot(df, **kwargs):
         # Horizontal boxplot
         seaborn_boxplot(df, x='y', y='x', orient='h')
     '''
-    fig, ax = plt.subplots()
-    sns.boxplot(data=df, **kwargs, ax=ax)
-    # Only show in CLI mode (not in Jupyter where kernel handles display)
-    if not _is_jupyter_kernel():
-        plt.show()
-    return fig
+    return _seaborn_plot(
+        sns.boxplot, df, kwargs)
 
 def seaborn_scatterplot(df, **kwargs):
     '''! 
@@ -163,12 +195,8 @@ def seaborn_scatterplot(df, **kwargs):
         # Scatterplot with custom palette and alpha
         seaborn_scatterplot(df, x='x', y='y', hue='category', palette='Set2', alpha=0.6)
     '''
-    fig, ax = plt.subplots()
-    sns.scatterplot(data=df, **kwargs, ax=ax)
-    # Only show in CLI mode (not in Jupyter where kernel handles display)
-    if not _is_jupyter_kernel():
-        plt.show()
-    return fig
+    return _seaborn_plot(
+        sns.scatterplot, df, kwargs)
 
 def seaborn_regplot(df, **kwargs):
     '''! 
@@ -205,25 +233,16 @@ def seaborn_regplot(df, **kwargs):
         # Regression plot with custom color
         seaborn_regplot(df, x='x', y='y', color='red')
     '''
-    fig, ax = plt.subplots()
-    sns.regplot(data=df, **kwargs, ax=ax)
-    # Only show in CLI mode (not in Jupyter where kernel handles display)
-    if not _is_jupyter_kernel():
-        plt.show()
-    return fig
+    return _seaborn_plot(
+        sns.regplot, df, kwargs)
 
 def seaborn_heatmap(df, **kwargs):
     '''! 
     Plots a correlation heatmap using seaborn.heatmap.
     
     @param df: DataFrame containing the data to plot
-    @param kwargs: Additional keyword arguments for seaborn.regplot
+    @param kwargs: Additional keyword arguments for seaborn.heatmap
     
     @return: matplotlib figure object
     '''
-    fig, ax = plt.subplots()
-    sns.heatmap(data=df, **kwargs)
-    # Only show in CLI mode (not in Jupyter where kernel handles display)
-    if not _is_jupyter_kernel():
-        plt.show()
-    return fig
+    return _seaborn_plot(sns.heatmap, df, kwargs)

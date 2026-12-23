@@ -100,6 +100,9 @@ navigational guide, not a complete filesystem inventory.
   aliases, and validation without requiring an installed Julia runtime.
 - `tests/unit/test_optional_runtime_startup.py` covers shell startup when
   optional Julia/R runtimes are unavailable, embedded, or external.
+- `tests/unit/test_plotting.py` covers the Seaborn plotting functions,
+  figure lifecycle, CLI/Jupyter display behaviour, and `do_plot` command
+  integration using the Agg backend and mocked display.
 - `tests/unit/test_plugin_manager.py` covers plugin discovery, loading,
   lifecycle ordering, failure cleanup, missing-plugin behaviour, and
   command-path unloading.
