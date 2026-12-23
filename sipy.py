@@ -45,6 +45,7 @@ from libsipy.interpreter import (
     parse_command,
 )
 import libsipy
+import libsipy.python_adapters
 import sipy_info
 import sipy_plugins
 from sipy_pm import PluginManager
@@ -92,6 +93,9 @@ class SiPy_Shell(object):
         self.modules = [m for m in dir(libsipy) 
                         if m not in ['__builtins__', '__cached__', '__doc__', '__file__', '__loader__', '__name__', '__package__', '__path__', '__spec__']]
         self.result = {}
+        # Transient structured envelopes (P17-03-I06); not persisted
+        # in workspace save/load, empty after restart/load.
+        self.structured_result = {}
         self.timestamp = {}
         # Plugin Manager Initialization
         self.sipy_pm = PluginManager(self.environment)
@@ -1354,8 +1358,8 @@ class SiPy_Shell(object):
             describe kurtosis x
             describe kurtosis data=x
             """
-            result = libsipy.base.kurtosis(data_values)
-            retR = "Kurtosis = %s" % result
+            envelope = self._store_structured(libsipy.python_adapters.kurtosis_structured(data_values))
+            retR = "Kurtosis = %s" % self._legacy_value(envelope["summary"]["value"])
         elif operand[0].lower() in ["skew" , "sk"]:
             """
             describe {skew|sk} <variable_name>
@@ -1366,8 +1370,8 @@ class SiPy_Shell(object):
             describe skew x
             describe skew data=x
             """
-            result = libsipy.base.skew(data_values)
-            retR = "Skew = %s" % result
+            envelope = self._store_structured(libsipy.python_adapters.skew_structured(data_values))
+            retR = "Skew = %s" % self._legacy_value(envelope["summary"]["value"])
         elif operand[0].lower() in ["stdev", "stdev.s", "s", "sd"]:
             """
             describe {stdev|stdev.s|s|sd} <variable_name>
@@ -1378,8 +1382,8 @@ class SiPy_Shell(object):
             describe stdev x
             describe stdev data=x
             """
-            result = libsipy.base.standardDeviation(data_values)
-            retR = "Standard deviation = %s" % result
+            envelope = self._store_structured(libsipy.python_adapters.standardDeviation_structured(data_values))
+            retR = "Standard deviation = %s" % self._legacy_value(envelope["summary"]["value"])
         elif operand[0].lower() in ["se"]:
             """
             describe se <variable_name>
@@ -1390,8 +1394,8 @@ class SiPy_Shell(object):
             describe se x
             describe se data=x
             """
-            result = libsipy.base.standardError(data_values)
-            retR = "Standard error = %s" % result
+            envelope = self._store_structured(libsipy.python_adapters.standardError_structured(data_values))
+            retR = "Standard error = %s" % self._legacy_value(envelope["summary"]["value"])
         elif operand[0].lower() in ["var", "var.s"]:
             """
             describe {var|var.s} <variable_name>
@@ -1402,8 +1406,8 @@ class SiPy_Shell(object):
             describe var x
             describe var data=x
             """
-            result = libsipy.base.variance(data_values)
-            retR = "Variance = %s" % result
+            envelope = self._store_structured(libsipy.python_adapters.variance_structured(data_values))
+            retR = "Variance = %s" % self._legacy_value(envelope["summary"]["value"])
         else: 
             retR = "Unknown sub-operation: %s" % operand[0].lower()
         print(retR)
@@ -1918,6 +1922,23 @@ class SiPy_Shell(object):
         if operand[0].lower() not in ["save"]: print(retR)
         return retR
 
+    def _store_structured(self, envelope):
+        """Store envelope under active command ID (transient only)."""
+        command_id = getattr(self, "_active_command_id", None)
+        if command_id is not None:
+            if not hasattr(self, "structured_result"):
+                self.structured_result = {}
+            self.structured_result[command_id] = envelope
+        return envelope
+
+    @staticmethod
+    def _legacy_value(value):
+        # Envelope converts non-finite to None; legacy display showed
+        # the original float. NaN is the degenerate case produced by
+        # these handlers; preserve its legacy spelling.
+        return "nan" if value is None else value
+
+
     def do_mean(self, operand, kwargs):
         """!
         Calculating various means (arithmetic mean, geometric mean, harmonic mean) of the values.
@@ -1948,8 +1969,8 @@ class SiPy_Shell(object):
             mean arithmetic x
             mean arithmetic data=x
             """
-            result = libsipy.base.arithmeticMean(data_values)
-            retR = "Arimethic mean = %s" % result
+            envelope = self._store_structured(libsipy.python_adapters.arithmeticMean_structured(data_values))
+            retR = "Arimethic mean = %s" % self._legacy_value(envelope["summary"]["value"])
         elif operand[0].lower() in ["geometric", "gmean", "geo"]:
             """
             mean {geometric|gmean|geo} <variable_name>
@@ -1960,8 +1981,8 @@ class SiPy_Shell(object):
             mean geometric x
             mean geometric data=x
             """
-            result = libsipy.base.geometricMean(data_values)
-            retR = "Geometric mean = %s" % result
+            envelope = self._store_structured(libsipy.python_adapters.geometricMean_structured(data_values))
+            retR = "Geometric mean = %s" % self._legacy_value(envelope["summary"]["value"])
         elif operand[0].lower() in ["harmonic", "hmean", "harm"]:
             """
             mean {harmonic|hmean|harm} <variable_name>
@@ -1972,8 +1993,8 @@ class SiPy_Shell(object):
             mean harmonic x
             mean harmonic data=x
             """
-            result = libsipy.base.harmonicMean(data_values)
-            retR = "Harmonic mean = %s" % result
+            envelope = self._store_structured(libsipy.python_adapters.harmonicMean_structured(data_values))
+            retR = "Harmonic mean = %s" % self._legacy_value(envelope["summary"]["value"])
         else: 
             retR = "Unknown sub-operation: %s" % operand[0].lower()
         print(retR)
@@ -2019,8 +2040,8 @@ class SiPy_Shell(object):
             normality kurtosis z
             normality kurtosis data=z
             """
-            result = libsipy.base.kurtosisNormalityTest(data_values)
-            retR = "Z-score = %s; p-value = %s" % (str(result[0]), str(result[1]))
+            envelope = self._store_structured(libsipy.python_adapters.kurtosisNormalityTest_structured(data_values))
+            retR = "Z-score = %s; p-value = %s" % (str(self._legacy_value(envelope["summary"]["statistic"])), str(self._legacy_value(envelope["summary"]["p_value"])))
         elif operand[0].lower() in ["jb" , "jarquebera" , "jarqueBera"]:
             """
             normality {jarquebera|jb} <variable_name>
@@ -2039,8 +2060,8 @@ class SiPy_Shell(object):
             normality jarquebera z
             normality jarquebera data=z
             """
-            result = libsipy.base.jarqueBeraNormalityTest(data_values)
-            retR = "Statistic = %s; p-value = %s" % (str(result[0]), str(result[1]))
+            envelope = self._store_structured(libsipy.python_adapters.jarqueBeraNormalityTest_structured(data_values))
+            retR = "Statistic = %s; p-value = %s" % (str(self._legacy_value(envelope["summary"]["statistic"])), str(self._legacy_value(envelope["summary"]["p_value"])))
         elif operand[0].lower() in ["shapirowilk" , "sw" , "shapiroWilk"]:
             """
             normality {shapirowilk|sw} <variable_name>
@@ -2059,8 +2080,8 @@ class SiPy_Shell(object):
             normality shapirowilk z
             normality shapirowilk data=z
             """
-            result = libsipy.base.shapiroWilkNormalityTest(data_values)
-            retR = "Statistic = %s; p-value = %s" % (str(result[0]), str(result[1]))
+            envelope = self._store_structured(libsipy.python_adapters.shapiroWilkNormalityTest_structured(data_values))
+            retR = "Statistic = %s; p-value = %s" % (str(self._legacy_value(envelope["summary"]["statistic"])), str(self._legacy_value(envelope["summary"]["p_value"])))
         elif operand[0].lower() in ["skewtest" , "sk"]:
             """
             normality {skewtest|sk} <variable_name>
@@ -2079,8 +2100,8 @@ class SiPy_Shell(object):
             normality skewtest z
             normality skewtest data=z
             """
-            result = libsipy.base.skewNormalityTest(data_values)
-            retR = "Z-score = %s; p-value = %s" % (str(result[0]), str(result[1]))
+            envelope = self._store_structured(libsipy.python_adapters.skewNormalityTest_structured(data_values))
+            retR = "Z-score = %s; p-value = %s" % (str(self._legacy_value(envelope["summary"]["statistic"])), str(self._legacy_value(envelope["summary"]["p_value"])))
         else: 
             retR = "Unknown sub-operation: %s" % operand[0].lower()
         print(retR)
@@ -4725,8 +4746,8 @@ class SiPy_Shell(object):
             let x be list 2,3,4,5,6,7,8,9
             describe kurtosis data=x
             """
-            result = libsipy.base.kurtosis(data_values)
-            retR = "Kurtosis = %s" % result
+            envelope = self._store_structured(libsipy.python_adapters.kurtosis_structured(data_values))
+            retR = "Kurtosis = %s" % self._legacy_value(envelope["summary"]["value"])
         else: 
             retR = "Unknown sub-operation: %s" % operand[0].lower()
         print(retR)
