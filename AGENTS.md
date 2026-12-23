@@ -139,11 +139,11 @@ Environment: Conda `sipy`, Python 3.13.13, pytest 8.4.2.
 
 Latest authoritative full-suite result, reported by the project owner on 2026-12-23:
 
-- Tests collected: 747
-- Passed: 747
+- Tests collected: 758
+- Passed: 758
 - Failed: 0
 - Warnings: 9
-- Execution time: 29.37 seconds
+- Execution time: 32.29 seconds
 - `git diff --check`: clean
 
 The full suite included the available optional Julia, Jupyter and R integration tests, which passed in the project owner's environment.
@@ -648,5 +648,5 @@ Do not make unauthorised changes.
 
 Do not commit or push without explicit project-owner permission.
 
-- P17-03-I05 (structured R survival): survival_analysis_structured() implemented for kaplan-meier, log-rank and Cox family (cox, cox-interaction, frailty-cox, left-truncated-cox, time-dependent-cox) via embedded base-R encoder and SIPY_RESULT_PATH sidecar; other survival methods stdout-only in structured API; legacy survival_analysis() unchanged. Implementation complete; authoritative validation, independent review and formal acceptance pending (not accepted or closed).
-- P17-03-I05-R01 review correction: Cox coefficient extraction robust across variants (frailty Chisq/DF/p mapped to chisq/df/p_value, ordinary Cox schema preserved plus chisq/df columns); optional real-R survival tests skip without R/survival package and do not trigger installation; real-R coverage extended to Cox variants. Correction complete pending authoritative validation and independent review; not accepted or closed.
+- P17-03-I05 (structured R survival): survival_analysis_structured() implemented for kaplan-meier, log-rank and Cox family (cox, cox-interaction, frailty-cox, left-truncated-cox, time-dependent-cox) via embedded base-R encoder and SIPY_RESULT_PATH sidecar; other survival methods stdout-only in structured API; legacy survival_analysis() unchanged. Implementation complete; I05-R01 correction complete; Cox extraction review corrections complete; optional real-R package detection/skip implemented; real-R coverage includes ordinary, frailty, left-truncated and time-dependent Cox; authoritative full suite 758 passed, 9 warnings, 32.29 seconds (Python 3.13.13, pytest 8.4.2), git diff --check clean as reported; independent review and formal acceptance pending (not accepted or closed).
+- P17-03-I05-R01 review correction: Cox coefficient extraction robust across variants (frailty Chisq/DF/p mapped to chisq/df/p_value, ordinary Cox schema preserved plus chisq/df columns); optional real-R survival tests skip without R/survival package and do not trigger installation; real-R coverage extended to Cox variants. Correction complete and validated (758 passed, 9 warnings); independent review and formal acceptance pending; not accepted or closed.
