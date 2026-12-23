@@ -385,3 +385,192 @@ def test_survival_dynamic_formulas_quote_covariate_identifiers(
         assert expected_term in script
     assert '"age group"' not in script
     assert '"α score"' not in script
+
+
+def _structured_run(monkeypatch, fragment=None, raw=None, error=None):
+    import json as _json
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append({"command": command, "kwargs": kwargs,
+                      "script": Path(command[2]).read_text(
+                          encoding="utf-8")})
+        path = kwargs["env"]["SIPY_RESULT_PATH"]
+        if raw is not None:
+            Path(path).write_text(raw, encoding="utf-8")
+        elif fragment is not None:
+            Path(path).write_text(_json.dumps(fragment), encoding="utf-8")
+        if error is not None:
+            raise error
+        return completed(stdout="R output\n")
+
+    monkeypatch.setattr(r_wrap.subprocess, "run", fake_run)
+    return calls
+
+
+_REG_FRAGMENT = {
+    "summary": {"n": 2, "r_squared": 1.0, "adj_r_squared": 1.0,
+                "residual_std_error": 0.0, "f_statistic": None,
+                "f_p_value": None},
+    "tables": [{"name": "coefficients",
+                "columns": ["term", "estimate", "std_error",
+                            "statistic", "p_value"],
+                "rows": [["(Intercept)", 0.0, 0.0, None, None],
+                         ["x", 1.0, 0.0, None, None]]}],
+    "figures": [],
+    "metadata": {"model": "lm",
+                 "warnings": ["summary.f_statistic: non-finite value "
+                              "converted to null"]},
+}
+
+
+def test_regression_structured_lm(dataframe, fake_rscript, monkeypatch):
+    calls = _structured_run(monkeypatch, fragment=_REG_FRAGMENT)
+    envelope = r_wrap.regression_structured(
+        dataframe, "y value", ["x"], model_type="lm",
+        rscript_exe_path=str(fake_rscript))
+    assert envelope["language"] == "r"
+    assert envelope["operation"] == "regression"
+    assert envelope["status"] == "ok"
+    assert envelope["summary"]["n"] == 2
+    assert envelope["tables"][0]["rows"][1][0] == "x"
+    assert any("summary.f_statistic" in w
+               for w in envelope["metadata"]["warnings"])
+    assert "sipy_json_value" in calls[0]["script"]
+    assert "nobs(model)" in calls[0]["script"]
+    from libsipy import results
+    results.to_json(envelope)
+
+
+@pytest.mark.parametrize("model", ["poisson", "quasi_poisson",
+                                   "quasi_binomial", "gamma_regression",
+                                   "inverse_gaussian",
+                                   "probit_regression",
+                                   "cloglog_regression",
+                                   "tweedie_regression"])
+def test_regression_structured_glm_families(dataframe, fake_rscript,
+                                            monkeypatch, model):
+    fragment = {"summary": {"n": 3, "aic": 10.0, "deviance": 1.0,
+                            "null_deviance": 2.0, "dispersion": 1.0},
+                "tables": _REG_FRAGMENT["tables"], "figures": [],
+                "metadata": {"model": model}}
+    calls = _structured_run(monkeypatch, fragment=fragment)
+    envelope = r_wrap.regression_structured(
+        dataframe, "x", ["time"], model_type=model,
+        rscript_exe_path=str(fake_rscript))
+    assert envelope["status"] == "ok"
+    assert envelope["metadata"]["model"] == model
+    assert "model$aic" in calls[0]["script"]
+
+
+def test_regression_structured_stdout_only_rejected(
+        dataframe, fake_rscript):
+    with pytest.raises(ValueError, match="stdout-only"):
+        r_wrap.regression_structured(
+            dataframe, "x", ["time"], model_type="lasso",
+            rscript_exe_path=str(fake_rscript))
+
+
+@pytest.mark.parametrize("method,fragment,check", [
+    ("anova", {"summary": {"n": 3},
+               "tables": [{"name": "anova",
+                           "columns": ["term", "df", "sum_sq",
+                                       "mean_sq", "f_value", "p_value"],
+                           "rows": [["group", 1, 2.0, 2.0, 4.0, 0.1],
+                                    ["Residuals", 1, 0.5, 0.5,
+                                     None, None]]}],
+               "figures": [], "metadata": {"method": "anova"}}, "n"),
+    ("kruskal", {"summary": {"statistic": 1.0, "df": 1, "p_value": 0.3,
+                             "n": 2},
+                 "tables": [], "figures": [],
+                 "metadata": {"method": "kruskal"}}, "statistic"),
+    ("welch", {"summary": {"f_statistic": 2.0, "df_num": 1,
+                           "df_den": 1.5, "p_value": 0.2, "n": 3},
+               "tables": [], "figures": [],
+               "metadata": {"method": "welch"}}, "f_statistic"),
+])
+def test_anova_structured_methods(dataframe, fake_rscript, monkeypatch,
+                                  method, fragment, check):
+    calls = _structured_run(monkeypatch, fragment=fragment)
+    envelope = r_wrap.anova_structured(
+        dataframe, "y value", ["group name"], method=method,
+        posthoc_tests=[], rscript_exe_path=str(fake_rscript))
+    assert envelope["operation"] == "anova"
+    assert envelope["status"] == "ok"
+    assert check in envelope["summary"]
+    assert "SIPY_RESULT_PATH" in calls[0]["script"]
+
+
+def test_anova_structured_friedman(fake_rscript, monkeypatch):
+    df = pd.DataFrame({"y": [1.0, 2.0, 3.0, 4.0],
+                       "group": ["a", "b", "a", "b"],
+                       "subject": [1, 1, 2, 2]})
+    fragment = {"summary": {"statistic": 2.0, "df": 1, "p_value": 0.15,
+                            "n_blocks": 2, "n_treatments": 2},
+                "tables": [], "figures": [],
+                "metadata": {"method": "friedman"}}
+    _structured_run(monkeypatch, fragment=fragment)
+    envelope = r_wrap.anova_structured(
+        df, "y", ["group"], method="friedman", posthoc_tests=[],
+        rscript_exe_path=str(fake_rscript))
+    assert envelope["summary"]["n_blocks"] == 2
+
+
+def test_structured_sidecar_and_failure_semantics(
+        dataframe, fake_rscript, monkeypatch, tmp_path):
+    _structured_run(monkeypatch, raw="{bad json")
+    envelope = r_wrap.regression_structured(
+        dataframe, "y value", ["x"], rscript_exe_path=str(fake_rscript))
+    assert envelope["status"] == "ok"
+    assert any("sidecar discarded" in w
+               for w in envelope["metadata"]["warnings"])
+    _structured_run(monkeypatch, fragment={
+        "summary": {"n": 3}, "tables": 0, "figures": "",
+        "metadata": {"warnings": False}})
+    envelope = r_wrap.regression_structured(
+        dataframe, "y value", ["x"], rscript_exe_path=str(fake_rscript))
+    warnings = envelope["metadata"]["warnings"]
+    assert any("tables discarded" in w for w in warnings)
+    assert any("metadata.warnings discarded" in w for w in warnings)
+    error = subprocess.CalledProcessError(
+        1, ["Rscript"], output="out\n", stderr="boom\n")
+    _structured_run(monkeypatch, fragment=_REG_FRAGMENT, error=error)
+    envelope = r_wrap.regression_structured(
+        dataframe, "y value", ["x"], rscript_exe_path=str(fake_rscript))
+    assert envelope["status"] == "partial"
+    assert envelope["error"]["returncode"] == 1
+    envelope = r_wrap.regression_structured(
+        dataframe, "y value", ["x"],
+        rscript_exe_path=str(tmp_path / "no-rscript"))
+    assert envelope["status"] == "error"
+    assert envelope["error"]["type"] == "FileNotFoundError"
+
+
+def test_legacy_r_parity(dataframe, fake_rscript, monkeypatch):
+    calls = capture_run(monkeypatch)
+    assert r_wrap.regression(
+        dataframe, "y value", ["x"],
+        rscript_exe_path=str(fake_rscript)) == ["line 1", "line 2"]
+    assert "SIPY_RESULT_PATH" not in calls[0]["script"]
+    error = subprocess.CalledProcessError(
+        2, ["Rscript"], output="o\n", stderr="e\n")
+    capture_run(monkeypatch, side_effect=error)
+    with pytest.raises(subprocess.CalledProcessError) as caught:
+        r_wrap.regression(dataframe, "y value", ["x"],
+                          rscript_exe_path=str(fake_rscript))
+    assert caught.value.returncode == 2
+
+
+@pytest.mark.skipif(utils.find_R_executable() is None,
+                    reason="R not available")
+def test_regression_structured_real_r():
+    df = pd.DataFrame({"y": [1.0, 3.0, 5.0, 7.0],
+                       "x": [0.0, 1.0, 2.0, 3.0]})
+    envelope = r_wrap.regression_structured(
+        df, "y", ["x"], model_type="lm",
+        rscript_exe_path=utils.find_R_executable())
+    assert envelope["status"] == "ok"
+    assert envelope["summary"].get("n") == 4, envelope
+    rows = envelope["tables"][0]["rows"]
+    assert abs(rows[0][1] - 1.0) < 1e-8
+    assert abs(rows[1][1] - 2.0) < 1e-8

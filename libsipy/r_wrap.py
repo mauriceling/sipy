@@ -32,6 +32,8 @@ import time as pytime
 
 import pandas as pd
 
+from libsipy import results as _results
+
 
 _R_SYNTACTIC_NAME = re.compile(r"^[A-Za-z.][A-Za-z0-9._]*$")
 
@@ -68,28 +70,29 @@ def _validate_executable(rscript_exe_path):
     return path
 
 
-def _run_rscript(rscript_exe_path, r_script_path, extra_args=()):
-    """Run Rscript with an argument list and return stdout as lines.
-
-    Non-zero exits raise ``subprocess.CalledProcessError`` with stdout and
-    stderr preserved.  Launch failures propagate as their original OSError.
-    """
+def _run_rscript_process(rscript_exe_path, r_script_path, extra_args=(),
+                         env=None):
+    """Shared lower-level executor; raises the original exception."""
     executable = _validate_executable(rscript_exe_path)
     script = os.path.abspath(os.fspath(r_script_path))
     if not os.path.isfile(script):
         raise FileNotFoundError(f"R script not found at {script}")
     command = [executable, "--vanilla", script]
     command.extend(str(argument) for argument in extra_args)
+    return subprocess.run(
+        command, capture_output=True, text=True, encoding="utf-8",
+        errors="replace", check=True, shell=False, env=env)
+
+
+def _run_rscript(rscript_exe_path, r_script_path, extra_args=()):
+    """Run Rscript with an argument list and return stdout as lines.
+
+    Non-zero exits raise ``subprocess.CalledProcessError`` with stdout and
+    stderr preserved.  Launch failures propagate as their original OSError.
+    """
     try:
-        result = subprocess.run(
-            command,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            check=True,
-            shell=False,
-        )
+        result = _run_rscript_process(
+            rscript_exe_path, r_script_path, extra_args)
     except subprocess.CalledProcessError as error:
         print(f"Error running R script (exit code {error.returncode}):", file=sys.stderr)
         if error.stdout:
@@ -113,7 +116,7 @@ def _temporary_r_files(prefix):
     csv_path = os.path.join(directory, "data.csv")
     r_script_path = os.path.join(directory, f"{prefix}_script.R")
     try:
-        yield csv_path, r_script_path
+        yield csv_path, r_script_path, os.path.join(directory, "result.json")
     finally:
         try:
             shutil.rmtree(directory)
@@ -175,8 +178,266 @@ def ensure_r_package(package_name):
     }}
     """
 
-def anova(df, response, factors, method="anova", covariates=None, posthoc_tests=None, plots=None, rscript_exe_path="..\\portable_R\\bin\\Rscript.exe"):
-    rscript_exe_path = _validate_executable(rscript_exe_path)
+_R_JSON_ENCODER = r"""
+sipy_warnings <- character(0)
+sipy_json_escape <- function(s) {
+  s <- gsub("\\", "\\\\", s, fixed=TRUE)
+  s <- gsub('"', '\\"', s, fixed=TRUE)
+  s <- gsub("\n", "\\n", s, fixed=TRUE)
+  s <- gsub("\r", "\\r", s, fixed=TRUE)
+  s <- gsub("\t", "\\t", s, fixed=TRUE)
+  s
+}
+sipy_json_value <- function(v, field="value") {
+  if (length(v) == 0 || (length(v) == 1 && is.na(v) && !is.nan(v))) {
+    "null"
+  } else if (is.logical(v)) {
+    ifelse(v, "true", "false")
+  } else if (is.numeric(v)) {
+    if (is.finite(v)) format(v, digits=15, scientific=FALSE, trim=TRUE)
+    else {
+      sipy_warnings <<- c(sipy_warnings,
+        paste0(field, ": non-finite value converted to null"))
+      "null"
+    }
+  } else if (is.factor(v)) {
+    paste0('"', sipy_json_escape(as.character(v)), '"')
+  } else if (inherits(v, c("Date", "POSIXct", "POSIXlt"))) {
+    paste0('"', format(v, "%Y-%m-%dT%H:%M:%S"), '"')
+  } else {
+    paste0('"', sipy_json_escape(as.character(v)), '"')
+  }
+}
+sipy_write_fragment <- function(summary_json, tables_json, metadata_json) {
+  path <- Sys.getenv("SIPY_RESULT_PATH")
+  if (nzchar(path)) {
+    warnings_json <- paste0("[", paste(vapply(sipy_warnings,
+      function(w) sipy_json_value(w), character(1)), collapse=","), "]")
+    metadata_json <- sub('}$', '', metadata_json)
+    fragment <- paste0('{"summary":', summary_json,
+      ',"tables":', tables_json, ',"figures":[],"metadata":',
+      metadata_json, ',"warnings":', warnings_json, '}}')
+    writeLines(fragment, path, useBytes=TRUE)
+  }
+}
+"""
+
+
+def _read_fragment(path):
+    """Read canonical sidecar fragment; return (fragment, warnings)."""
+    warnings = []
+    if not os.path.isfile(path):
+        return None, ["structured sidecar missing: no fragment written"]
+    try:
+        with open(path, encoding="utf-8") as handle:
+            fragment = json.load(handle)
+    except (OSError, ValueError) as error:
+        return None, [f"structured sidecar discarded: {error}"]
+    if not isinstance(fragment, dict):
+        return None, ["structured sidecar discarded: not an object"]
+    for key in list(fragment):
+        if key not in ("summary", "tables", "figures", "metadata"):
+            warnings.append(f"unknown sidecar key ignored: {key}")
+            del fragment[key]
+    summary = fragment.get("summary", {})
+    metadata = fragment.get("metadata", {})
+    if not isinstance(summary, dict):
+        warnings.append("sidecar summary discarded: not an object")
+        summary = {}
+    if not isinstance(metadata, dict):
+        warnings.append("sidecar metadata discarded: not an object")
+        metadata = {}
+    raw_tables = fragment.get("tables", [])
+    if not isinstance(raw_tables, list):
+        warnings.append("sidecar tables discarded: not a list")
+        raw_tables = []
+    tables = []
+    for table in raw_tables:
+        try:
+            _results.make_envelope("r", "regression", tables=[table])
+        except (ValueError, TypeError):
+            name = table.get("name") if isinstance(table, dict) else "?"
+            warnings.append(f"invalid sidecar table discarded: {name}")
+        else:
+            tables.append(table)
+    raw_figures = fragment.get("figures", [])
+    if not isinstance(raw_figures, list):
+        warnings.append("sidecar figures discarded: not a list")
+        raw_figures = []
+    figures = []
+    for figure in raw_figures:
+        try:
+            _results.make_envelope("r", "regression", figures=[figure])
+        except (ValueError, TypeError):
+            warnings.append("invalid sidecar figure discarded")
+        else:
+            figures.append(figure)
+    return {"summary": summary, "tables": tables,
+            "figures": figures, "metadata": metadata}, warnings
+
+
+def _structured_run(rscript_exe_path, r_script_path, result_path,
+                    operation, metadata_extra):
+    env = dict(os.environ)
+    env["SIPY_RESULT_PATH"] = result_path
+    error = None
+    stdout = stderr = ""
+    try:
+        completed = _run_rscript_process(
+            rscript_exe_path, r_script_path, env=env)
+        stdout, stderr = completed.stdout, completed.stderr
+    except subprocess.CalledProcessError as exc:
+        error = exc
+        stdout, stderr = exc.stdout or "", exc.stderr or ""
+    except OSError as exc:
+        error = exc
+    fragment, warnings = _read_fragment(result_path)
+    fragment = fragment or {"summary": {}, "tables": [],
+                            "figures": [], "metadata": {}}
+    metadata = dict(fragment["metadata"])
+    metadata.update(metadata_extra)
+    existing = metadata.get("warnings", [])
+    if not isinstance(existing, list) or not all(
+            isinstance(item, str) for item in existing):
+        warnings = warnings + [
+            "sidecar metadata.warnings discarded: not a list of strings"]
+        existing = []
+    if warnings:
+        metadata["warnings"] = list(existing) + warnings
+    meaningful = _results.has_meaningful_content(fragment)
+    if error is None:
+        status, error_dict = "ok", None
+    else:
+        status = "partial" if meaningful else "error"
+        error_dict = {"type": type(error).__name__,
+                      "message": str(error),
+                      "returncode": getattr(error, "returncode", None)}
+    return _results.make_envelope(
+        "r", operation, summary=fragment["summary"],
+        tables=fragment["tables"], figures=fragment["figures"],
+        stdout=stdout, stderr=stderr, status=status,
+        error=error_dict, metadata=metadata)
+
+
+def _error_envelope(operation, error, metadata):
+    return _results.make_envelope(
+        "r", operation, status="error",
+        error={"type": type(error).__name__, "message": str(error),
+               "returncode": None}, metadata=metadata)
+
+
+
+def _anova_extract(method, response_code, factors_code, covariates_code):
+    if method in {"anova", "ancova"}:
+        return r"""
+        sipy_tab <- summary(model)[[1]]
+        sipy_rows <- vapply(seq_len(nrow(sipy_tab)), function(i) {
+          paste0("[", sipy_json_value(rownames(sipy_tab)[i]), ",",
+            sipy_json_value(sipy_tab[i, "Df"], "anova.df"), ",",
+            sipy_json_value(sipy_tab[i, "Sum Sq"], "anova.sum_sq"), ",",
+            sipy_json_value(sipy_tab[i, "Mean Sq"], "anova.mean_sq"), ",",
+            sipy_json_value(sipy_tab[i, "F value"], "anova.f_value"), ",",
+            sipy_json_value(sipy_tab[i, "Pr(>F)"], "anova.p_value"), "]")
+        }, character(1))
+        sipy_write_fragment(
+          paste0('{"n":', sipy_json_value(nobs(model), "summary.n"), "}"),
+          paste0('[{"name":"anova","columns":["term","df","sum_sq",',
+                 '"mean_sq","f_value","p_value"],"rows":[',
+                 paste(sipy_rows, collapse=","), "]}]"),
+          paste0('{"method":', sipy_json_value(METHOD), "}"))
+        """.replace("METHOD", _r_string(method))
+    if method == "kruskal":
+        cols = ", ".join(_r_string(c) for c in
+                         [response_code] + factors_code)
+        # response/factor codes may be backticked; use data columns by position via model frame alternative:
+        return r"""
+        sipy_n <- sum(complete.cases(data[, c(COLS), drop=FALSE]))
+        sipy_write_fragment(
+          paste0('{"statistic":',
+            sipy_json_value(unname(model$statistic), "summary.statistic"),
+            ',"df":', sipy_json_value(unname(model$parameter), "summary.df"),
+            ',"p_value":', sipy_json_value(model$p.value, "summary.p_value"),
+            ',"n":', sipy_json_value(sipy_n, "summary.n"), "}"),
+          "[]",
+          paste0('{"method":"kruskal","test":',
+                 sipy_json_value(model$method), "}"))
+        """.replace("COLS", cols)
+    if method == "friedman":
+        return r"""
+        sipy_write_fragment(
+          paste0('{"statistic":',
+            sipy_json_value(unname(model$statistic), "summary.statistic"),
+            ',"df":', sipy_json_value(unname(model$parameter), "summary.df"),
+            ',"p_value":', sipy_json_value(model$p.value, "summary.p_value"),
+            ',"n_blocks":', sipy_json_value(nrow(response_matrix), "summary.n_blocks"),
+            ',"n_treatments":', sipy_json_value(ncol(response_matrix), "summary.n_treatments"),
+            "}"),
+          "[]", '{"method":"friedman"}')
+        """
+    # welch
+    cols = ", ".join(_r_string(c) for c in [response_code, factors_code[0]])
+    return r"""
+    sipy_n <- sum(complete.cases(data[, c(COLS), drop=FALSE]))
+    sipy_write_fragment(
+      paste0('{"f_statistic":',
+        sipy_json_value(unname(model$statistic), "summary.f_statistic"),
+        ',"df_num":', sipy_json_value(unname(model$parameter[1]), "summary.df_num"),
+        ',"df_den":', sipy_json_value(unname(model$parameter[2]), "summary.df_den"),
+        ',"p_value":', sipy_json_value(model$p.value, "summary.p_value"),
+        ',"n":', sipy_json_value(sipy_n, "summary.n"), "}"),
+      "[]", '{"method":"welch"}')
+    """.replace("COLS", cols)
+
+
+_REGRESSION_EXTRACT_LM = r"""
+sipy_coef <- summary(model)$coefficients
+sipy_rows <- vapply(seq_len(nrow(sipy_coef)), function(i) {
+  paste0("[", sipy_json_value(rownames(sipy_coef)[i]), ",",
+    sipy_json_value(sipy_coef[i, 1], paste0("coefficients.", rownames(sipy_coef)[i])),
+    ",", sipy_json_value(sipy_coef[i, 2], "coefficients.std_error"), ",",
+    sipy_json_value(sipy_coef[i, 3], "coefficients.statistic"), ",",
+    sipy_json_value(sipy_coef[i, 4], "coefficients.p_value"), "]")
+}, character(1))
+sipy_f <- summary(model)$fstatistic
+sipy_f_p <- if (is.null(sipy_f)) NA else
+  pf(sipy_f[1], sipy_f[2], sipy_f[3], lower.tail=FALSE)
+sipy_write_fragment(
+  paste0('{"n":', sipy_json_value(nobs(model), "summary.n"),
+    ',"r_squared":', sipy_json_value(summary(model)$r.squared, "summary.r_squared"),
+    ',"adj_r_squared":', sipy_json_value(summary(model)$adj.r.squared, "summary.adj_r_squared"),
+    ',"residual_std_error":', sipy_json_value(summary(model)$sigma, "summary.residual_std_error"),
+    ',"f_statistic":', sipy_json_value(if (is.null(sipy_f)) NA else unname(sipy_f[1]), "summary.f_statistic"),
+    ',"f_p_value":', sipy_json_value(sipy_f_p, "summary.f_p_value"), "}"),
+  paste0('[{"name":"coefficients","columns":["term","estimate",',
+         '"std_error","statistic","p_value"],"rows":[',
+         paste(sipy_rows, collapse=","), "]}]"),
+  paste0('{"model":', sipy_json_value(MODEL), "}"))
+"""
+
+_REGRESSION_EXTRACT_GLM = r"""
+sipy_coef <- summary(model)$coefficients
+sipy_rows <- vapply(seq_len(nrow(sipy_coef)), function(i) {
+  paste0("[", sipy_json_value(rownames(sipy_coef)[i]), ",",
+    sipy_json_value(sipy_coef[i, 1], paste0("coefficients.", rownames(sipy_coef)[i])),
+    ",", sipy_json_value(sipy_coef[i, 2], "coefficients.std_error"), ",",
+    sipy_json_value(sipy_coef[i, 3], "coefficients.statistic"), ",",
+    sipy_json_value(sipy_coef[i, 4], "coefficients.p_value"), "]")
+}, character(1))
+sipy_disp <- summary(model)$dispersion
+sipy_write_fragment(
+  paste0('{"n":', sipy_json_value(nobs(model), "summary.n"),
+    ',"aic":', sipy_json_value(model$aic, "summary.aic"),
+    ',"deviance":', sipy_json_value(model$deviance, "summary.deviance"),
+    ',"null_deviance":', sipy_json_value(model$null.deviance, "summary.null_deviance"),
+    ',"dispersion":', sipy_json_value(sipy_disp, "summary.dispersion"), "}"),
+  paste0('[{"name":"coefficients","columns":["term","estimate",',
+         '"std_error","statistic","p_value"],"rows":[',
+         paste(sipy_rows, collapse=","), "]}]"),
+  paste0('{"model":', sipy_json_value(MODEL), "}"))
+"""
+
+
+def _anova_impl(df, response, factors, method="anova", covariates=None, posthoc_tests=None, plots=None, rscript_exe_path="..\\portable_R\\bin\\Rscript.exe", structured=False):
     method = str(method).lower()
     valid_methods = {
         "ancova", "anova", "friedman", "kruskal", "mancova", "manova",
@@ -199,6 +460,11 @@ def anova(df, response, factors, method="anova", covariates=None, posthoc_tests=
     if method in {"friedman", "mixed", "repeated"}:
         required_columns.append("subject")
     _validate_dataframe(df, required_columns)
+    if structured and method not in {"anova", "ancova", "kruskal",
+                                     "friedman", "welch"}:
+        raise ValueError(
+            f"method '{method}' is stdout-only in structured results")
+    rscript_exe_path = _validate_executable(rscript_exe_path)
 
     response_code = _r_identifier(response_names[0])
     response_codes = [_r_identifier(name) for name in response_names]
@@ -206,7 +472,7 @@ def anova(df, response, factors, method="anova", covariates=None, posthoc_tests=
     covariates_code = [_r_identifier(name) for name in covariates]
     epoch = str(int(pytime.time()))
 
-    with _temporary_r_files("anova") as (csv_path, r_script_path):
+    with _temporary_r_files("anova") as (csv_path, r_script_path, result_path):
         _write_dataframe_csv(df, csv_path)
 
         factors_formula = " + ".join(factors_code)
@@ -319,10 +585,12 @@ def anova(df, response, factors, method="anova", covariates=None, posthoc_tests=
                 }}
 
                 response_matrix <- as.matrix(wide_data[, -1])
-                print(friedman.test(response_matrix))
+                model <- friedman.test(response_matrix)
+                print(model)
             """,
             "kruskal": f"""
-                print(kruskal.test({response_formula}, data=data))
+                model <- kruskal.test({response_formula}, data=data)
+                print(model)
                 {posthoc_code}
             """,
             "mancova": f"""
@@ -381,12 +649,15 @@ def anova(df, response, factors, method="anova", covariates=None, posthoc_tests=
             conversion_code = conversion_code + """
                 data$%s <- as.numeric(data$%s)""" % (c, c)
 
-        r_script = f"""
+        extract_code = _anova_extract(method, response, factors, covariates) if structured else ""
+        encoder = (_R_JSON_ENCODER + "\nSys.setenv(SIPY_RESULT_PATH = " + _r_string(result_path) + ")\n") if structured else ""
+        r_script = encoder + f"""
         data <- {_read_csv_code(csv_path)}
 
         {conversion_code}
 
         {models[method]}
+        {extract_code}
         """
 
         if "diagnostic" in plots and method in ["ancova", "anova", "mixed", "permutation", "repeated"]:
@@ -417,9 +688,36 @@ def anova(df, response, factors, method="anova", covariates=None, posthoc_tests=
                 """
 
         _write_r_script(r_script_path, r_script)
+        if structured:
+            return _structured_run(
+                rscript_exe_path, r_script_path, result_path,
+                "anova", {"method": method})
         return _run_rscript(rscript_exe_path, r_script_path)
 
-def regression(df, response, predictors=None, model_type="lm", rscript_exe_path="/usr/local/bin/Rscript"):
+
+def anova(df, response, factors, method="anova", covariates=None,
+          posthoc_tests=None, plots=None,
+          rscript_exe_path="..\\portable_R\\bin\\Rscript.exe"):
+    """Legacy R ANOVA returning a list of output lines."""
+    return _anova_impl(df, response, factors, method, covariates,
+                       posthoc_tests, plots, rscript_exe_path,
+                       structured=False)
+
+
+def anova_structured(df, response, factors, method="anova",
+                     covariates=None, posthoc_tests=None, plots=None,
+                     rscript_exe_path="..\\portable_R\\bin\\Rscript.exe"):
+    """Structured R ANOVA envelope (anova/ancova/kruskal/friedman/welch)."""
+    try:
+        return _anova_impl(df, response, factors, method, covariates,
+                           posthoc_tests, plots, rscript_exe_path,
+                           structured=True)
+    except OSError as error:
+        return _error_envelope("anova", error,
+                               {"method": str(method).lower()})
+
+
+def _regression_impl(df, response, predictors=None, model_type="lm", rscript_exe_path="/usr/local/bin/Rscript", structured=False):
     """"
     Runs a regression in R using subprocess with a specific R executable.
     Supports lm, glm, poisson, negbinom, multinom, polr, hurdle, zeroinfl,
@@ -436,7 +734,6 @@ def regression(df, response, predictors=None, model_type="lm", rscript_exe_path=
     list: Output from R as a list of strings.
     """
 
-    rscript_exe_path = _validate_executable(rscript_exe_path)
     model_type = str(model_type).lower()
     valid_model_types = {
         "lm", "poisson", "negbinom", "multinom", "polr", "hurdle",
@@ -455,11 +752,19 @@ def regression(df, response, predictors=None, model_type="lm", rscript_exe_path=
         predictors = [col for col in df.columns if col != response]
     predictors = _normalise_names(predictors, "predictors", required=True)
     _validate_dataframe(df, predictors)
+    structured_models = {"lm", "poisson", "quasi_poisson",
+                         "quasi_binomial", "gamma_regression",
+                         "inverse_gaussian", "probit_regression",
+                         "cloglog_regression", "tweedie_regression"}
+    if structured and model_type not in structured_models:
+        raise ValueError(
+            f"model_type '{model_type}' is stdout-only in structured results")
+    rscript_exe_path = _validate_executable(rscript_exe_path)
     response_code = _r_identifier(response)
     predictors_code = [_r_identifier(name) for name in predictors]
     formula = f"{response_code} ~ {' + '.join(predictors_code)}"
 
-    with _temporary_r_files("regression") as (csv_path, r_script_path):
+    with _temporary_r_files("regression") as (csv_path, r_script_path, result_path):
         _write_dataframe_csv(df, csv_path)
 
         # Handling small datasets for GBM
@@ -537,14 +842,46 @@ def regression(df, response, predictors=None, model_type="lm", rscript_exe_path=
             """,
         }
 
-        r_script = f"""
+        extract_code = ""
+        encoder = ""
+        if structured:
+            encoder = (_R_JSON_ENCODER
+                       + "\nSys.setenv(SIPY_RESULT_PATH = "
+                       + _r_string(result_path) + ")\n")
+            template = (_REGRESSION_EXTRACT_LM if model_type == "lm"
+                        else _REGRESSION_EXTRACT_GLM)
+            extract_code = template.replace("MODEL", _r_string(model_type))
+        r_script = encoder + f"""
         data <- {_read_csv_code(csv_path)}
         {model_calls[model_type]}
         summary(model)
+        {extract_code}
         """
 
         _write_r_script(r_script_path, r_script)
+        if structured:
+            return _structured_run(
+                rscript_exe_path, r_script_path, result_path,
+                "regression", {"model": model_type})
         return _run_rscript(rscript_exe_path, r_script_path)
+
+
+def regression(df, response, predictors=None, model_type="lm",
+               rscript_exe_path="/usr/local/bin/Rscript"):
+    """Legacy R regression returning a list of output lines."""
+    return _regression_impl(df, response, predictors, model_type,
+                            rscript_exe_path, structured=False)
+
+
+def regression_structured(df, response, predictors=None, model_type="lm",
+                          rscript_exe_path="/usr/local/bin/Rscript"):
+    """Structured R regression envelope for lm and agreed GLM families."""
+    try:
+        return _regression_impl(df, response, predictors, model_type,
+                                rscript_exe_path, structured=True)
+    except OSError as error:
+        return _error_envelope("regression", error,
+                               {"model": str(model_type).lower()})
 
 def survival_analysis(df, time, event, time2=None, method="kaplan-meier", group=None, covariates=None, plots=None, rscript_exe_path="/usr/local/bin/Rscript", cause=None, dist=None):
     """
@@ -669,7 +1006,7 @@ def survival_analysis(df, time, event, time2=None, method="kaplan-meier", group=
     covariates_code = [_r_identifier(name) for name in covariates]
     epoch = str(int(pytime.time()))
 
-    with _temporary_r_files("survival") as (csv_path, r_script_path):
+    with _temporary_r_files("survival") as (csv_path, r_script_path, result_path):
         _write_dataframe_csv(df, csv_path)
         formula = " + ".join(covariates_code) if covariates_code else "1"
         factor_conversion = "\n".join([
