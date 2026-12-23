@@ -3,7 +3,7 @@
 ## Python policy and environment roles
 
 Python 3.13.13 is the sole supported interpreter for the current development
-cycle. The Conda environment `sipy313` is the development reference during
+cycle. The Conda environment `sipy` is the development reference during
 migration. The bundled `portable_python` distribution is the deployment
 reference. Python 3.14 is not a supported target for this cycle; future Python
 versions will be evaluated during release preparation.
@@ -84,7 +84,7 @@ locks enumerate transitive dependencies as well as direct requirements and
 must be installed with pip's `--require-hashes` option.
 
 The locks were generated with pip-tools 7.7.0 from a tooling environment using
-CPython 3.13.13. The bundled portable runtime and the `sipy313` Conda
+CPython 3.13.13. The bundled portable runtime and the `sipy` Conda
 environment both use CPython 3.13.13 on Windows x86-64. Keep pip-tools in the
 separate tooling environment; it is not a SiPy runtime or portable dependency.
 

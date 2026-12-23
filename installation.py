@@ -1,3 +1,8 @@
+"""
+DEPRECATED: legacy environment-management utility, not supported
+for current SiPy environment management. See
+docs/dependency-management.md for the current workflow.
+"""
 """!
 Environment Management for SiPy
 
