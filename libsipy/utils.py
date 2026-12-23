@@ -161,74 +161,89 @@ def find_julia_executable():
     Attempts to locate the Julia executable across platforms.
     Returns the absolute path to julia, or None if not found.
     """
-
     system = platform.system()
-    julia_exe = None
-
     if system == "Windows":
-        # 1. Try portable Julia first (if you later decide to ship one)
-        portable_julia = os.path.abspath("portable_julia\\bin\\julia.exe")
-        if os.path.exists(portable_julia):
-            return portable_julia
+        portable_candidates = [
+            os.path.abspath(os.path.join("portable_julia", "bin", "julia.exe")),
+            os.path.abspath(
+                os.path.join(
+                    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                    "portable_julia",
+                    "bin",
+                    "julia.exe",
+                )
+            ),
+        ]
+        for candidate in portable_candidates:
+            if _is_executable_file(candidate):
+                return candidate
 
-        # 2. Try PATH lookup
-        julia_exe = shutil.which("julia.exe")
-        if julia_exe:
-            return julia_exe
+        candidate = find_executable("julia.exe")
+        if candidate:
+            return candidate
 
-        # 3. Common Windows installation paths
-        win_paths = [
-            os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Julia"),
-            os.path.join(os.environ.get("ProgramFiles", ""), "Julia"),
+        win_bases = [
+            os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Julia")
+            if os.environ.get("LOCALAPPDATA")
+            else "",
+            os.path.join(os.environ.get("ProgramFiles", ""), "Julia")
+            if os.environ.get("ProgramFiles")
+            else "",
             os.path.join(os.environ.get("ProgramFiles(x86)", ""), "Julia")
+            if os.environ.get("ProgramFiles(x86)")
+            else "",
         ]
-
-        for base in win_paths:
-            if os.path.exists(base):
-                # Julia versions are typically julia-1.x.y
-                versions = [d for d in os.listdir(base) if d.lower().startswith("julia")]
-                if versions:
-                    latest = sorted(versions)[-1]
-                    candidate = os.path.join(base, latest, "bin", "julia.exe")
-                    if os.path.exists(candidate):
-                        return candidate
-
-    else:
-        # Unix-like systems (Linux / macOS)
-
-        # 1. Try PATH lookup
-        julia_exe = shutil.which("julia")
-        if julia_exe:
-            return julia_exe
-
-        # 2. Ask Julia itself (if callable indirectly)
-        try:
-            result = subprocess.run(
-                ["julia", "--startup-file=no", "-e", "print(Sys.BINDIR)"],
-                capture_output=True,
-                text=True
-            )
-            if result.returncode == 0:
-                bindir = result.stdout.strip()
-                candidate = os.path.join(bindir, "julia")
-                if os.path.exists(candidate):
+        for base in win_bases:
+            if not base or not os.path.isdir(base):
+                continue
+            try:
+                versions = [
+                    entry
+                    for entry in os.listdir(base)
+                    if entry.lower().startswith("julia")
+                    and os.path.isdir(os.path.join(base, entry))
+                ]
+            except OSError:
+                continue
+            for version in sorted(versions, key=_version_key, reverse=True):
+                candidate = os.path.join(base, version, "bin", "julia.exe")
+                if _is_executable_file(candidate):
                     return candidate
-        except:
-            pass
+        return None
 
-        # 3. Common Unix installation paths
-        unix_paths = [
-            "/usr/bin/julia",
-            "/usr/local/bin/julia",
-            "/opt/julia/bin/julia",               # manual installs
-            "/opt/local/bin/julia",               # MacPorts
-            "/Applications/Julia.app/Contents/Resources/julia/bin/julia",  # macOS app
-            os.path.expanduser("~/bin/julia")
-        ]
+    candidate = find_executable("julia")
+    if candidate:
+        return candidate
 
-        for path in unix_paths:
-            if os.path.exists(path):
-                return path
+    try:
+        result = subprocess.run(
+            ["julia", "--startup-file=no", "-e", "print(Sys.BINDIR)"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            shell=False,
+        )
+        if result.returncode == 0:
+            bindir = result.stdout.strip().splitlines()
+            if bindir:
+                candidate = os.path.join(bindir[0].strip(), "julia")
+                if _is_executable_file(candidate):
+                    return candidate
+    except Exception:
+        pass
+
+    unix_paths = [
+        "/usr/bin/julia",
+        "/usr/local/bin/julia",
+        "/opt/julia/bin/julia",
+        "/opt/local/bin/julia",
+        "/Applications/Julia.app/Contents/Resources/julia/bin/julia",
+        os.path.expanduser("~/bin/julia"),
+    ]
+    for candidate in unix_paths:
+        if _is_executable_file(candidate):
+            return candidate
     return None
 
 

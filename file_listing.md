@@ -90,6 +90,9 @@ navigational guide, not a complete filesystem inventory.
   bookkeeping, and interactive error handling.
 - `tests/unit/test_interpreter_parser.py` checks command tokenization and
   parsing, including quoted and keyword arguments.
+- `tests/unit/test_julia_integration.py` covers mocked Julia discovery,
+  subprocess execution, temporary-file cleanup, data transfer, model
+  aliases, and validation without requiring an installed Julia runtime.
 - `tests/unit/test_plugin_manager.py` covers plugin discovery, loading,
   lifecycle ordering, failure cleanup, missing-plugin behaviour, and
   command-path unloading.
@@ -110,6 +113,8 @@ navigational guide, not a complete filesystem inventory.
 
 - `tests/optional/test_r_integration_optional.py` executes a minimal real
   R script when Rscript is discoverable and skips clearly otherwise.
+- `tests/optional/test_julia_integration_optional.py` executes a minimal
+  real Julia script when Julia is discoverable and skips clearly otherwise.
 
 ## SiPy scripts and examples
 

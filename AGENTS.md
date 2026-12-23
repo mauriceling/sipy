@@ -421,6 +421,38 @@ Known limitations:
 - Statistical correctness of individual R methods was outside this assignment.
 - Cleanup is best-effort: a temporary-directory removal failure is reported as a warning rather than masking the analysis result or original failure.
 
+#### P16-03: Julia integration reliability and testing
+
+Status: IMPLEMENTED, AWAITING AUTHORITATIVE VALIDATION AND REVIEW.
+
+Discovery, subprocess, and temporary-file contract:
+
+- Existing public signatures, `.sipy` Julia command syntax, list-of-output-lines results, and optional Julia status are preserved.
+- Julia discovery preserves portable Windows Julia, PATH, conventional Windows installation, Julia-derived, and conventional Unix/macOS priority, while skipping missing, non-file, or inaccessible candidates and selecting the numerically latest conventional Windows Julia version.
+- `execute()` and `regression()` use an argument list with `shell=False`, preserve `--startup-file=no`, pass executable/script/keyword values as distinct arguments, decode output as UTF-8 with replacement for invalid bytes, and propagate launch failures and non-zero exits with stdout/stderr preserved.
+- Regression CSV and generated Julia script files are created in a unique temporary directory, written as UTF-8, and cleaned up best-effort after success or failure without masking the original failure.
+- Generated Julia string literals safely quote temporary paths, response names, and predictor names, including spaces, quotation marks, backslashes, dollar signs, and Unicode. CSV import explicitly uses `normalizenames=false` to preserve column names.
+- Empty DataFrames, duplicate columns, missing response/predictor columns, and invalid predictor specifications fail before temporary-file creation or subprocess execution. `predictors=None` selects the remaining columns.
+- Supported regression model names are `lm`, legacy alias `ols` (the default), and legacy `lasso`. The `lasso` calculation remains the existing OLS demonstration and is explicitly not genuine Lasso. `ridge` remains unsupported.
+- Existing generated-code behaviour that attempts to install CSV/DataFrames when unavailable is preserved, with clearer package-availability errors. Julia package management was not redesigned.
+
+Tests added:
+
+- `tests/unit/test_julia_integration.py` uses mocks and temporary executable fixtures; it does not require Julia. It covers discovery priority/fallback/version ordering, invalid candidates, spaces in paths, argument construction, `shell=False`, stdout/stderr/non-zero/launch failures, temporary-file cleanup, cleanup-failure preservation, DataFrame validation, default predictors, Unicode/non-syntactic names, safe Julia string generation, model aliases, unsupported models, and generated regression source.
+- `tests/optional/test_julia_integration_optional.py` executes a minimal real Julia script only when Julia is discoverable and otherwise skips clearly. It does not require network access or third-party Julia packages.
+
+Supporting validation:
+
+- Isolated Python 3.12.3 checks passed 20 mocked Julia integration tests; the optional real-Julia test skipped because Julia was unavailable in that environment.
+- Authoritative Python 3.13.13 focused/full-suite validation, optional real-Julia validation where available, `git diff --check`, review, commit, and push remain outstanding. Do not mark P16-03 complete until the project owner accepts the validated implementation.
+
+Known limitations:
+
+- Julia remains optional trusted local code.
+- The legacy `lasso` label does not implement genuine Lasso; it reports OLS coefficients as a demonstration for backward compatibility.
+- Generated regression code may attempt Julia package installation for CSV/DataFrames, preserving existing behaviour; this can require network access and modify the user's Julia environment.
+- Cleanup is best-effort: a temporary-directory removal failure is reported as a warning rather than masking the analysis result or original failure.
+
 ## General Expectations
 
 Prioritise correctness, reliability, maintainability, numerical accuracy, data integrity and backward compatibility.

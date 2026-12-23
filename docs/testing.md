@@ -66,6 +66,18 @@ The real-R profile is separate and skips when Rscript is unavailable:
 python -m pytest tests/optional/test_r_integration_optional.py -rs
 ```
 
+Mocked Julia integration tests also run with the core unit suite and do not require Julia:
+
+```powershell
+python -m pytest tests/unit/test_julia_integration.py
+```
+
+The real-Julia profile is separate and skips when Julia is unavailable:
+
+```powershell
+python -m pytest tests/optional/test_julia_integration_optional.py -rs
+```
+
 ## Test isolation
 
 Initial tests use deterministic in-memory inputs and do not access files, external runtimes or network resources. Future tests should use temporary directories for file operations and must not overwrite repository data or execution logs.
