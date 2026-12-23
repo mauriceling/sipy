@@ -76,3 +76,20 @@ Workspace values include common Python scalars, lists, tuples and dictionaries,
 NumPy scalars and arrays, Pandas Series, DataFrames and indexes, and supported
 date, time and timezone values. Arbitrary Python objects and specialised
 NumPy object, structured, masked or subarray values are not supported.
+
+## Data import, export and profiling
+
+SiPy reads CSV/TSV, JSON and XLSX (openpyxl optional) with validated
+options, writes CSV/TSV, JSON and XLSX with overwrite protection, and
+profiles DataFrames (schema, missingness, uniqueness, duplicates,
+descriptive summaries):
+
+```text
+read csv patients from data/patients.csv delimiter=; parse_dates=visit_date
+write patients excel results.xlsx sheet=Results overwrite=true
+profile patients
+profile duplicates patients columns=id keep=first
+```
+
+See `docs/data_management.md` for options, metric definitions and
+limitations (legacy XLS unsupported; Excel range selection deferred).

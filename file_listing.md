@@ -33,6 +33,12 @@ navigational guide, not a complete filesystem inventory.
 - `libsipy/base.py` contains core descriptive and inferential statistical
   functions, including tests, correlations, effect sizes, and distribution
   fitting.
+- `libsipy/data_io.py` provides validated CSV/TSV, JSON and XLSX
+  import/export with per-format option allow-lists and overwrite
+  protection.
+- `libsipy/data_profile.py` provides schema inspection, missingness,
+  uniqueness, duplicate and descriptive profiling with structured
+  results and plain-text rendering.
 - `libsipy/data_wrangler.py` implements table and sequence operations such as
   column extraction, reshape, and merge.
 - `libsipy/execution_log.py` saves and reads execution logs and compares logged
@@ -80,6 +86,10 @@ navigational guide, not a complete filesystem inventory.
 
 ### Unit tests
 
+- `tests/unit/test_data_io.py` covers validated import/export options,
+  round trips, overwrite/atomicity and read/write command integration.
+- `tests/unit/test_data_profile.py` covers schema, missingness,
+  uniqueness, duplicates, descriptive profiling and profile commands.
 - `tests/unit/test_data_wrangler.py` checks the table and sequence operations
   in the data wrangler.
 - `tests/unit/test_descriptive_statistics.py` checks statistical functions

@@ -2503,31 +2503,219 @@ class SiPy_Shell(object):
             print(retR)
         return retR
 
+    @staticmethod
+    def _convert_options(kwargs, bool_keys=(), int_keys=()):
+        """Convert string command options to typed values.
+
+        Shared by the data import/export/profile handlers. Unknown
+        options are rejected by the underlying API allow-lists.
+        """
+        options = dict(kwargs)
+        for key in bool_keys:
+            if key in options and isinstance(options[key], str):
+                if options[key].lower() in ("true", "false"):
+                    options[key] = options[key].lower() == "true"
+                else:
+                    raise ValueError(
+                        "Option %s must be true or false" % key)
+        for key in int_keys:
+            if key in options and isinstance(options[key], str):
+                if options[key].lower() == "none" and key == "indent":
+                    options[key] = None
+                    continue
+                try:
+                    options[key] = int(options[key])
+                except ValueError:
+                    raise ValueError(
+                        "Option %s must be an integer" % key)
+        return options
+
     def do_read(self, operand, kwargs):
         """!
         Read external data files into SiPy.
 
-        Commands: 
+        Commands:
             read excel <variable_name> from <file_name> <sheet_name>
             read csv <variable_name> from <file_name>
             read csv <variable_name> from <URL>
+            read {csv|tsv|excel|json} <variable_name> from <file_name> [key=value ...]
+
+        Options are validated by libsipy.data_io.read_data; see
+        docs/data_management.md. Legacy forms without options behave
+        exactly as before.
 
         @return: String containing results of command execution
         """
+        if len(operand) < 4 or operand[2].lower() != "from":
+            raise ValueError(
+                "Usage: read {csv|tsv|excel|json} <variable> from "
+                "<file> [options]")
+        format_name = operand[0].lower()
         variable_name = operand[1]
-        if operand[0].lower() == "excel":
-            # read excel <variable_name> from <file_name> <sheet_name>
-            df = pd.read_excel(operand[3], sheet_name=operand[4])
+        source = operand[3]
+        options = self._convert_options(
+            kwargs, int_keys=("skip_rows", "nrows"))
+        if format_name == "excel":
+            if len(operand) > 5:
+                raise ValueError("Unexpected extra operand: %s" % operand[5])
+            if len(operand) == 5:
+                if "sheet" in options:
+                    raise ValueError(
+                        "Sheet given both positionally and as sheet=")
+                options["sheet"] = operand[4]
+            df = libsipy.data_io.read_data(
+                source, format="xlsx", **options)
             self.data[variable_name] = df
-            retR = "Read Excel: %s.%s into %s" % (operand[3], operand[4], operand[1])
-        elif operand[0].lower() == "csv":
-            # read csv <variable_name> from <file_name>
-            # read csv <variable_name> from <URL>
-            df = pd.read_csv(operand[3])
+            if len(operand) == 5 and not kwargs:
+                retR = "Read Excel: %s.%s into %s" % (
+                    source, operand[4], variable_name)
+            else:
+                retR = "Read Excel: %s into %s (%d rows x %d columns)" % (
+                    source, variable_name, len(df), len(df.columns))
+        elif format_name in ("csv", "tsv", "json"):
+            if len(operand) > 4:
+                raise ValueError("Unexpected extra operand: %s" % operand[4])
+            df = libsipy.data_io.read_data(
+                source, format=format_name, **options)
             self.data[variable_name] = df
-            retR = "Read CSV: %s into %s" % (operand[3], operand[1])
-        else: 
-            retR = "Unknown sub-operation: %s" % operand[0].lower()
+            if format_name == "csv" and not kwargs:
+                retR = "Read CSV: %s into %s" % (source, variable_name)
+            else:
+                retR = "Read %s: %s into %s (%d rows x %d columns)" % (
+                    format_name.upper(), source, variable_name,
+                    len(df), len(df.columns))
+        else:
+            retR = "Unknown sub-operation: %s" % format_name
+        print(retR)
+        return retR
+
+    def do_write(self, operand, kwargs):
+        """!
+        Export a DataFrame variable to a file.
+
+        Commands:
+            write <variable_name> {csv|tsv|excel|json} <file_name> [key=value ...]
+
+        Refuses to overwrite an existing file unless overwrite=true.
+        The legacy `let <variable> csv <filename>` form is unchanged.
+
+        @return: String containing results of command execution
+        """
+        if len(operand) != 3:
+            raise ValueError(
+                "Usage: write <variable> {csv|tsv|excel|json} <file> "
+                "[options]")
+        variable_name, format_name, destination = operand
+        if variable_name not in self.data:
+            raise ValueError("Unknown variable: %s" % variable_name)
+        options = self._convert_options(
+            kwargs, bool_keys=("index", "overwrite"),
+            int_keys=("indent",))
+        overwrite = options.pop("overwrite", False)
+        path = libsipy.data_io.write_data(
+            self.data[variable_name], destination,
+            format=format_name.lower(), overwrite=overwrite, **options)
+        retR = "%s written as %s to %s" % (
+            variable_name, format_name.upper(), path)
+        print(retR)
+        return retR
+
+    def do_profile(self, operand, kwargs):
+        """!
+        Inspect DataFrame schema, data quality and descriptive profile.
+
+        Commands:
+            profile <variable_name>
+            profile {schema|missing|unique|describe} <variable_name> [top=<int>]
+            profile duplicates <variable_name> [columns=<a,b> keep={first|last|none}]
+
+        @return: String containing results of command execution
+        """
+        subcommands = ("schema", "missing", "unique", "duplicates",
+                       "describe")
+        if len(operand) == 1:
+            action, variable_name = "full", operand[0]
+        elif len(operand) == 2 and operand[0].lower() in subcommands:
+            action, variable_name = operand[0].lower(), operand[1]
+        else:
+            raise ValueError(
+                "Usage: profile [<schema|missing|unique|duplicates|"
+                "describe>] <variable> [options]")
+        if variable_name not in self.data:
+            raise ValueError("Unknown variable: %s" % variable_name)
+        df = self.data[variable_name]
+        options = self._convert_options(kwargs, int_keys=("top",))
+        if action == "schema":
+            if options:
+                raise ValueError("profile schema takes no options")
+            retR = libsipy.data_profile.format_schema(
+                libsipy.data_profile.schema(df))
+        elif action == "missing":
+            if options:
+                raise ValueError("profile missing takes no options")
+            report = libsipy.data_profile.missingness(df)
+            lines = ["%s: missing=%d (%.1f%%)" % (
+                c["name"], c["missing"], c["missing_pct"])
+                for c in report["columns"]]
+            lines.append("Missing cells: %d of %d (%.1f%%)" % (
+                report["missing_cells"], report["total_cells"],
+                report["missing_pct"]))
+            retR = "\n".join(lines)
+        elif action == "unique":
+            if options:
+                raise ValueError("profile unique takes no options")
+            lines = []
+            for c in libsipy.data_profile.uniqueness(df)["columns"]:
+                if c.get("unsupported"):
+                    lines.append("%s: unsupported (%s)"
+                                 % (c["name"], c["unsupported"]))
+                else:
+                    lines.append(
+                        "%s: distinct=%d singletons=%d distinct_ratio=%s"
+                        % (c["name"], c["distinct"], c["singletons"],
+                           c["distinct_ratio"]))
+            retR = "\n".join(lines)
+        elif action == "duplicates":
+            unknown = set(options) - {"columns", "keep"}
+            if unknown:
+                raise ValueError("Unsupported option(s): %s"
+                                 % ", ".join(sorted(unknown)))
+            subset = None
+            if "columns" in options:
+                subset = [c.strip() for c in
+                          str(options["columns"]).split(",") if c.strip()]
+            report = libsipy.data_profile.duplicates(
+                df, subset=subset, keep=options.get("keep", "first"))
+            retR = ("Duplicated rows (keep=%s, subset=%s): %d; "
+                    "rows in duplicate groups: %d" % (
+                        report["keep"],
+                        ",".join(report["subset"]) or "(none)",
+                        report["duplicated_rows"],
+                        report["rows_in_duplicate_groups"]))
+        elif action == "describe":
+            unknown = set(options) - {"top"}
+            if unknown:
+                raise ValueError("Unsupported option(s): %s"
+                                 % ", ".join(sorted(unknown)))
+            report = {"schema": libsipy.data_profile.schema(df),
+                      "missingness": libsipy.data_profile.missingness(df),
+                      "uniqueness": libsipy.data_profile.uniqueness(df),
+                      "duplicates": libsipy.data_profile.duplicates(df),
+                      "describe": libsipy.data_profile.describe_columns(
+                          df, top_n=options.get("top", 5))}
+            retR = libsipy.data_profile.format_profile(report)
+        else:  # full
+            unknown = set(options) - {"top", "columns"}
+            if unknown:
+                raise ValueError("Unsupported option(s): %s"
+                                 % ", ".join(sorted(unknown)))
+            subset = None
+            if "columns" in options:
+                subset = [c.strip() for c in
+                          str(options["columns"]).split(",") if c.strip()]
+            retR = libsipy.data_profile.format_profile(
+                libsipy.data_profile.profile(
+                    df, subset=subset, top_n=options.get("top", 5)))
         print(retR)
         return retR
 
@@ -4557,6 +4745,8 @@ class SiPy_Shell(object):
         elif operator == "normality": return self.do_normality(operand, kwargs)
         elif operator == "plot": return self.do_plot(operand, kwargs)
         elif operator == "read": return self.do_read(operand, kwargs)
+        elif operator == "profile": return self.do_profile(operand, kwargs)
+        elif operator == "write": return self.do_write(operand, kwargs)
         elif operator == "regress": return self.do_regression(operand, kwargs)
         elif operator == "ranova": return self.do_R_anova(operand, kwargs)
         elif operator == "rregress": return self.do_R_regression(operand, kwargs)
