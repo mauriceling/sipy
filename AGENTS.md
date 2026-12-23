@@ -18,7 +18,7 @@ Architectural constraints:
 
 1. Python is mandatory.
 2. R and Julia are optional integrations.
-3. Preserve existing .sipy script compatibility.
+3. Preserve existing `.sipy` script compatibility.
 4. JSON and INI workspace formats must remain functionally equivalent.
 5. Plugins are trusted local Python extensions.
 6. Jupyter supports trusted local execution.
@@ -30,7 +30,7 @@ Current architecture decisions:
 
 - Keep the application as a modular monolith for a trusted, single-user desktop.
 - Use Python as the required implementation language; R and Julia remain optional integrations.
-- Preserve `.sipy` script compatibility and equivalent JSON and INI workspace behavior.
+- Preserve `.sipy` script compatibility and equivalent JSON and INI workspace behaviour.
 - Keep plugins as trusted local Python extensions and Jupyter execution as trusted local execution.
 - Do not introduce a multi-user server or distributed architecture.
 
@@ -49,20 +49,11 @@ Current architecture decisions:
 
 ## Governance Documentation
 
-Every coding agent and technical architect, including Colin, must update
-`AGENTS.md` whenever an approved change materially affects project architecture,
-development workflow, repository conventions, testing requirements, project
-status, or other standing development instructions. This applies to all agents
-working on SiPy, not only Codex. Include required `AGENTS.md` updates in the
-relevant assignment or implementation completion process. Keep task-specific
-instructions out of this project-wide document unless they establish a
-standing rule.
+Every coding agent and technical architect, including Colin, must update `AGENTS.md` whenever an approved change materially affects project architecture, development workflow, repository conventions, testing requirements, project status, or other standing development instructions.
 
-Whenever an approved change creates, removes, or materially changes the
-responsibility of a maintained file or directory covered by `file_listing.md`,
-the responsible coding agent or technical architect must update
-`file_listing.md` in the same change. This applies to Codex, Colin, and all
-other agents working on SiPy.
+Whenever an approved change creates, removes, or materially changes the responsibility of a maintained file or directory covered by `file_listing.md`, the responsible agent must update `file_listing.md` in the same change.
+
+Keep task-specific instructions out of this project-wide document unless they establish a standing rule.
 
 ## Development Workflow
 
@@ -77,54 +68,62 @@ For substantial tasks:
 7. Run focused tests.
 8. Run the complete pytest suite.
 9. Inspect the Git diff.
-10. Report results and limitations.
+10. Report actual results and limitations.
 
 For small, explicitly authorised fixes, proceed after inspection.
 
-For approved changes, update this document when the change materially affects
-any standing guidance listed under Governance Documentation. Do not request
-approval again for work already authorized in the current assignment.
+Do not request approval again for work already authorised in the current assignment.
 
 ## Testing
 
 The full regression command is:
 
+```powershell
 python -m pytest --disable-warnings --basetemp .pytest-temp
+```
 
 Supported interpreter for the current development cycle: Python 3.13.13.
 
-- Conda `sipy313` is the development reference during migration.
+- Conda `sipy` is the current development environment.
 - Bundled `portable_python` is the deployment reference.
-- Python 3.14 is no longer a supported target for this cycle.
+- Python 3.14 is not a supported development target for this cycle.
 - Evaluate future Python versions during future release preparation.
 
-Authoritative direct dependency declarations are `requirements-runtime.txt`,
-`requirements-dev.txt`, `requirements-gui.txt`, `requirements-jupyter.txt`, and
-`requirements-optional.txt`. Existing Conda and pip environment snapshots are
-not authoritative dependency declarations. Generated exact-version locks are
-maintained in `requirements-dev.lock` and `requirements-portable.lock`; the
-portable feature input is `requirements-portable.in`. The runtime declaration
-includes `mpmath` for Pingouin's one-sided correlation path. See
-`docs/dependency-management.md` for lock generation and validation details.
+Authoritative direct dependency declarations are `requirements-runtime.txt`, `requirements-dev.txt`, `requirements-gui.txt`, `requirements-jupyter.txt`, and `requirements-optional.txt`.
 
-Always report actual test results.
+Generated exact-version locks are maintained in `requirements-dev.lock` and `requirements-portable.lock`; the portable feature input is `requirements-portable.in`.
 
-Never claim tests passed unless they were executed.
+See `docs/dependency-management.md` for lock generation and validation details.
 
-Last verified full development regression: 361 passed in each of `sipy313` and
-`sipy313-lockcheck` (Python 3.13.13), with 10 warnings in each. The bundled
-`portable_python` deployment environment does not include pytest; do not add
-development test tooling to it as part of runtime alignment.
+Always report actual test results. Never claim tests passed unless they were executed.
 
-Reproducible Windows x86-64 CPython 3.13.13 dependency locks are maintained in
-`requirements-dev.lock` and `requirements-portable.lock`. They are generated
-with pip-tools 7.7.0; keep pip-tools in a separate tooling environment. The
-bundled `portable_python` matches all 126 packages in `requirements-portable.lock`
-and passes the `compute_effsize.sipy` and `correlate.sipy` checks. It does not
-include pytest. The complete functional script suite remains unverified and
-has a known R integration failure in the lock-aligned disposable environment;
-do not claim full portable functional validation. See
-`docs/dependency-management.md` for dependency and validation details.
+### Latest Development Regression
+
+Environment: Conda `sipy`, Python 3.13.13.
+
+Latest full-suite result:
+
+- Tests collected: 477
+- Passed: 477
+- Failed: 0
+- Warnings: 12
+- Execution time: 6.76 seconds
+
+The previous verified baseline was 435 passed with 10 warnings. The increase of two warnings has not yet been attributed. Do not assume that the additional warnings are caused by the latest changes or are harmless without examining them.
+
+The latest verified implementation commit is:
+
+`a8a6ddbb16f9bbe36f86209e44b694e5a61d6307`
+
+### Portable Runtime
+
+Reproducible Windows x86-64 CPython 3.13.13 dependency locks are maintained in `requirements-dev.lock` and `requirements-portable.lock`. They are generated with pip-tools 7.7.0; keep pip-tools in a separate tooling environment.
+
+The bundled `portable_python` does not include pytest. Do not add development test tooling to it as part of runtime alignment.
+
+The portable runtime has previously passed the `compute_effsize.sipy` and `correlate.sipy` compatibility checks. Complete functional script-suite validation remains a separate deployment verification concern. Do not claim complete portable functional validation without a corresponding test result.
+
+See `docs/dependency-management.md` for dependency and validation details.
 
 ## Current Project Status
 
@@ -132,41 +131,64 @@ Phase 0: Pytest foundation. COMPLETE.
 
 Phase 1.1: Workspace persistence. COMPLETE.
 
-Phase 1.2: Interpreter reliability. PARTIALLY COMPLETE.
+Phase 1.2: Interpreter reliability. COMPLETE.
 
 Phase 1.3: Script execution reliability. COMPLETE.
 
 MUSE-04: Nested execution history and command ID allocation. COMPLETE.
+
 MUSE-05: Script error propagation and recovery. COMPLETE.
+
 MUSE-06: Script return-value semantics. COMPLETE.
+
 MUSE-07: File encoding and argument validation. COMPLETE.
 
-Verification:
+### Phase 1.3 Verification
+
 - Python 3.13.13 development environment.
 - Script integration tests: 70 passed.
-- Full regression suite: 435 passed, 10 warnings.
-- Latest verified implementation commit:
-  8d48e1258366a9cf760f1176f364d77094cbcc68
-
-Phase 1.3 completion assessment: ACCEPTED.
+- Full regression suite at phase closure: 435 passed, 10 warnings.
+- Phase 1.3 completion assessment: ACCEPTED.
 
 Phase 1.4: Data Wrangler correctness and API consistency. PARTIALLY COMPLETE.
 
-Assignment 1.4.1 is implemented: `df_extract()` supports list and DataFrame
-return modes with explicit argument validation; `df_pivot()` supports
-multiple pivot and value columns while preserving sequential occurrence
-behaviour and the single-column output structure; cross joins use Pandas'
-native cross join so existing `_cross_key` columns are preserved; and the
-mutation/copying contracts and error behaviour of the Data Wrangler functions
-are documented and regression-tested. Authoritative focused and full-suite
-validation in the Python 3.13.13 development environment remains pending.
+Assignment 1.4.1: Data Wrangler correctness and API consistency. IMPLEMENTED, VALIDATED, COMMITTED AND PUSHED.
+
+Changes include:
+
+- `df_extract()` supports list and DataFrame return modes with explicit argument validation.
+- `df_pivot()` supports multiple pivot and value columns while preserving sequential occurrence behaviour and the existing single-column output structure.
+- Cross joins use Pandas native cross-join support, preserving existing `_cross_key` columns.
+- Data Wrangler mutation and copying contracts are documented and regression-tested.
+- Merge specifications accept pipe-delimited strings and list/tuple inputs.
+- Relevant API documentation and regression tests have been updated.
+
+Files changed:
+
+- `libsipy/data_wrangler.py`
+- `tests/unit/test_data_wrangler.py`
+- `AGENTS.md`
+
+### Assignment 1.4.1 Verification
+
+Environment: Conda `sipy`, Python 3.13.13.
+
+- Full regression suite: 477 passed.
+- Failures: 0.
+- Warnings: 12.
+- Execution time: 6.76 seconds.
+
+Assignment 1.4.1 has been committed and pushed.
+
+Implementation commit:
+
+`a8a6ddbb16f9bbe36f86209e44b694e5a61d6307`
+
+The implementation is accepted as complete. Phase 1.4 completion assessment remains pending.
 
 Phase 1.5: NOT STARTED.
 
-Current repository baseline for this status: `5a2eb9f`.
-
-Do not infer authorization for unfinished phases from this status. Wait for the
-project owner to provide the relevant assignment.
+Do not infer authorization for unfinished phases from this status. Wait for the project owner to provide the relevant assignment.
 
 ## General Expectations
 
