@@ -340,3 +340,144 @@ def test_julia_string_escapes_quotes_backslashes_and_dollar():
     assert julia_wrap._julia_string(value) == (
         '"C:\\\\Temp \\"quoted\\"\\\\\\$data.csv"'
     )
+
+
+def _structured_run(monkeypatch, fragment=None, raw=None, error=None,
+                    stdout="OLS Regression Results:\n"):
+    import json as _json
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append({"command": command, "kwargs": kwargs,
+                      "script": Path(command[2]).read_text(
+                          encoding="utf-8")})
+        path = kwargs["env"]["SIPY_RESULT_PATH"]
+        if raw is not None:
+            Path(path).write_text(raw, encoding="utf-8")
+        elif fragment is not None:
+            Path(path).write_text(_json.dumps(fragment), encoding="utf-8")
+        if error is not None:
+            raise error
+        return completed(stdout=stdout)
+
+    monkeypatch.setattr(julia_wrap.subprocess, "run", fake_run)
+    return calls
+
+
+_FRAGMENT = {
+    "summary": {"n": 3, "rmse": 0.0, "r_squared": 1.0},
+    "tables": [{"name": "coefficients", "columns": ["term", "estimate"],
+                "rows": [["Intercept", 0.0], ["α score", 1.0]]}],
+    "figures": [], "metadata": {"model": "lm"},
+}
+
+
+@pytest.mark.parametrize("model", ["lm", "ols"])
+def test_regression_structured_envelope(dataframe, fake_julia, monkeypatch,
+                                        model):
+    calls = _structured_run(monkeypatch, fragment=_FRAGMENT)
+    envelope = julia_wrap.regression_structured(
+        dataframe, 'y "value"', ["α score"], model_type=model,
+        julia_exe_path=str(fake_julia))
+    assert envelope["schema_version"] == "1.0"
+    assert envelope["language"] == "julia"
+    assert envelope["operation"] == "regression"
+    assert envelope["status"] == "ok"
+    assert envelope["summary"] == {"n": 3, "rmse": 0.0, "r_squared": 1.0}
+    assert envelope["tables"][0]["rows"][1] == ["α score", 1.0]
+    assert envelope["metadata"]["model"] == "lm"
+    assert "SIPY_RESULT_PATH" in calls[0]["script"]
+    assert "sipy_json_value" in calls[0]["script"]
+    from libsipy import results
+    assert "α score" in results.to_json(envelope)
+
+
+def test_regression_structured_lasso_note(dataframe, fake_julia, monkeypatch):
+    fragment = dict(_FRAGMENT, metadata={"model": "lasso"})
+    _structured_run(monkeypatch, fragment=fragment)
+    envelope = julia_wrap.regression_structured(
+        dataframe, 'y "value"', ["x one"], model_type="lasso",
+        julia_exe_path=str(fake_julia))
+    assert "not genuine Lasso" in envelope["metadata"]["note"]
+
+
+def test_regression_structured_missing_and_malformed_sidecar(
+        dataframe, fake_julia, monkeypatch):
+    _structured_run(monkeypatch, fragment=None)
+    envelope = julia_wrap.regression_structured(
+        dataframe, 'y "value"', ["x one"], julia_exe_path=str(fake_julia))
+    assert envelope["status"] == "ok" and envelope["summary"] == {}
+    _structured_run(monkeypatch, raw="{not json")
+    envelope = julia_wrap.regression_structured(
+        dataframe, 'y "value"', ["x one"], julia_exe_path=str(fake_julia))
+    assert envelope["status"] == "ok"
+    assert any("sidecar discarded" in w
+               for w in envelope["metadata"]["warnings"])
+
+
+def test_regression_structured_invalid_table_discarded(
+        dataframe, fake_julia, monkeypatch):
+    fragment = {"summary": {"n": 3},
+                "tables": [{"name": "bad", "columns": ["a"],
+                            "rows": [[1, 2]]}],
+                "figures": [], "metadata": {}, "bogus": 1}
+    _structured_run(monkeypatch, fragment=fragment)
+    envelope = julia_wrap.regression_structured(
+        dataframe, 'y "value"', ["x one"], julia_exe_path=str(fake_julia))
+    assert envelope["tables"] == [] and envelope["summary"] == {"n": 3}
+    warnings = envelope["metadata"]["warnings"]
+    assert any("bad" in w for w in warnings)
+    assert any("bogus" in w for w in warnings)
+
+
+def test_regression_structured_failure_statuses(
+        dataframe, fake_julia, monkeypatch):
+    error = subprocess.CalledProcessError(
+        1, ["julia"], output="out\n", stderr="boom\n")
+    _structured_run(monkeypatch, fragment=_FRAGMENT, error=error)
+    envelope = julia_wrap.regression_structured(
+        dataframe, 'y "value"', ["x one"], julia_exe_path=str(fake_julia))
+    assert envelope["status"] == "partial"
+    assert envelope["error"]["returncode"] == 1
+    assert envelope["stdout"] == "out\n"
+    _structured_run(monkeypatch, fragment={"summary": {}, "tables": [],
+                                           "figures": [],
+                                           "metadata": {"x": 1}},
+                    error=error)
+    envelope = julia_wrap.regression_structured(
+        dataframe, 'y "value"', ["x one"], julia_exe_path=str(fake_julia))
+    assert envelope["status"] == "error"
+
+
+def test_legacy_regression_parity_and_exception(
+        dataframe, fake_julia, monkeypatch):
+    calls = capture_run(monkeypatch)
+    assert julia_wrap.regression(
+        dataframe, 'y "value"', ["x one"],
+        julia_exe_path=str(fake_julia)) == ["line 1", "line 2"]
+    assert "SIPY_RESULT_PATH" not in calls[0]["script"]
+    error = subprocess.CalledProcessError(
+        2, ["julia"], output="o\n", stderr="e\n")
+    capture_run(monkeypatch, side_effect=error)
+    with pytest.raises(subprocess.CalledProcessError) as caught:
+        julia_wrap.regression(
+            dataframe, 'y "value"', ["x one"],
+            julia_exe_path=str(fake_julia))
+    assert caught.value.returncode == 2
+    assert caught.value.stdout == "o\n"
+
+
+@pytest.mark.skipif(utils.find_julia_executable() is None,
+                    reason="Julia not available")
+def test_regression_structured_real_julia():
+    df = pd.DataFrame({"y": [1.0, 3.0, 5.0, 7.0],
+                       "x": [0.0, 1.0, 2.0, 3.0]})
+    envelope = julia_wrap.regression_structured(
+        df, "y", ["x"],
+        julia_exe_path=utils.find_julia_executable())
+    assert envelope["status"] == "ok"
+    assert envelope["summary"]["n"] == 4
+    rows = envelope["tables"][0]["rows"]
+    assert rows[0][0] == "Intercept"
+    assert abs(rows[0][1] - 1.0) < 1e-8
+    assert abs(rows[1][1] - 2.0) < 1e-8

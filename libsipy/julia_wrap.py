@@ -30,6 +30,8 @@ import tempfile
 
 import pandas as pd
 
+from libsipy import results as _results
+
 
 def _julia_string(value):
     """Return a safely quoted Julia string literal."""
@@ -47,24 +49,32 @@ def _validate_executable(julia_exe_path):
     return path
 
 
-def _run_julia(julia_exe_path, jl_script_path, extra_args=()):
-    """Run Julia with an argument list and return stdout as lines."""
+def _run_julia_process(julia_exe_path, jl_script_path, extra_args=(),
+                       env=None):
+    """Shared lower-level executor; raises the original exception."""
     executable = _validate_executable(julia_exe_path)
     script = os.path.abspath(os.fspath(jl_script_path))
     if not os.path.isfile(script):
         raise FileNotFoundError(f"Julia script not found at {script}")
     command = [executable, "--startup-file=no", script]
     command.extend(str(argument) for argument in extra_args)
+    return subprocess.run(
+        command,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=True,
+        shell=False,
+        env=env,
+    )
+
+
+def _run_julia(julia_exe_path, jl_script_path, extra_args=()):
+    """Run Julia with an argument list and return stdout as lines."""
     try:
-        result = subprocess.run(
-            command,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            check=True,
-            shell=False,
-        )
+        result = _run_julia_process(
+            julia_exe_path, jl_script_path, extra_args)
     except subprocess.CalledProcessError as error:
         print(
             f"Error running Julia script (exit code {error.returncode}):",
@@ -91,7 +101,8 @@ def _temporary_julia_files():
     csv_path = os.path.join(directory, "data.csv")
     jl_script_path = os.path.join(directory, "regression_script.jl")
     try:
-        yield csv_path, jl_script_path
+        yield csv_path, jl_script_path, os.path.join(
+            directory, "result.json")
     finally:
         try:
             shutil.rmtree(directory)
@@ -103,12 +114,117 @@ def _temporary_julia_files():
             )
 
 
-def regression(
+_JULIA_JSON_ENCODER = r"""
+function sipy_json_escape(s)
+    out = IOBuffer()
+    for c in s
+        if c == '"'
+            print(out, "\\\"")
+        elseif c == '\\'
+            print(out, "\\\\")
+        elseif c == '\n'
+            print(out, "\\n")
+        elseif c == '\r'
+            print(out, "\\r")
+        elseif c == '\t'
+            print(out, "\\t")
+        elseif c < ' '
+            print(out, "\\u", lpad(string(UInt32(c), base=16), 4, '0'))
+        else
+            print(out, c)
+        end
+    end
+    return String(take!(out))
+end
+function sipy_json_value(v)
+    if v === missing || v === nothing
+        return "null"
+    elseif v isa Bool
+        return v ? "true" : "false"
+    elseif v isa Number
+        return isfinite(v) ? string(v) : "null"
+    elseif v isa AbstractString
+        return "\"" * sipy_json_escape(String(v)) * "\""
+    elseif v isa AbstractVector
+        return "[" * join((sipy_json_value(x) for x in v), ",") * "]"
+    else
+        return "\"" * sipy_json_escape(string(v)) * "\""
+    end
+end
+"""
+
+
+_JULIA_EXTRACT = r"""
+    if haskey(ENV, "SIPY_RESULT_PATH")
+        terms = vcat(["Intercept"], __PREDICTORS__)
+        rows = join(("[" * sipy_json_value(terms[i]) * "," *
+                     sipy_json_value(beta[i]) * "]"
+                     for i in eachindex(beta)), ",")
+        fragment = "{\"summary\":{\"n\":" * sipy_json_value(size(X, 1)) *
+            ",\"rmse\":" * sipy_json_value(rmse) *
+            ",\"r_squared\":" * sipy_json_value(r_squared) *
+            "},\"tables\":[{\"name\":\"coefficients\"," *
+            "\"columns\":[\"term\",\"estimate\"],\"rows\":[" * rows *
+            "]}],\"figures\":[],\"metadata\":{\"model\":" *
+            sipy_json_value(__MODEL__) * "}}"
+        write(ENV["SIPY_RESULT_PATH"], fragment)
+    end
+"""
+
+
+def _read_fragment(path):
+    """Read canonical sidecar fragment; return (fragment, warnings)."""
+    warnings = []
+    if not os.path.isfile(path):
+        return None, warnings
+    try:
+        with open(path, encoding="utf-8") as handle:
+            fragment = json.load(handle)
+    except (OSError, ValueError) as error:
+        return None, [f"structured sidecar discarded: {error}"]
+    if not isinstance(fragment, dict):
+        return None, ["structured sidecar discarded: not an object"]
+    for key in list(fragment):
+        if key not in ("summary", "tables", "figures", "metadata"):
+            warnings.append(f"unknown sidecar key ignored: {key}")
+            del fragment[key]
+    summary = fragment.get("summary") or {}
+    metadata = fragment.get("metadata") or {}
+    if not isinstance(summary, dict):
+        warnings.append("sidecar summary discarded: not an object")
+        summary = {}
+    if not isinstance(metadata, dict):
+        warnings.append("sidecar metadata discarded: not an object")
+        metadata = {}
+    tables = []
+    for table in fragment.get("tables") or []:
+        try:
+            _results.make_envelope("julia", "regression", tables=[table])
+        except (ValueError, TypeError):
+            name = table.get("name") if isinstance(table, dict) else "?"
+            warnings.append(f"invalid sidecar table discarded: {name}")
+        else:
+            tables.append(table)
+    figures = []
+    for figure in fragment.get("figures") or []:
+        try:
+            _results.make_envelope("julia", "regression", figures=[figure])
+        except (ValueError, TypeError):
+            warnings.append("invalid sidecar figure discarded")
+        else:
+            figures.append(figure)
+    return {"summary": summary, "tables": tables,
+            "figures": figures, "metadata": metadata}, warnings
+
+
+
+def _regression_impl(
     df,
     response,
     predictors=None,
     model_type="ols",
     julia_exe_path="..\\portable_julia\\bin\\julia.exe",
+    structured=False,
 ):
     """
     Run the existing Julia OLS regression implementation.
@@ -231,9 +347,16 @@ def regression(
     """,
     }
 
-    with _temporary_julia_files() as (csv_path, jl_script_path):
+
+    extract_code = ""
+    if structured:
+        extract_code = _JULIA_EXTRACT.replace(
+            "__PREDICTORS__", predictors_jl).replace(
+            "__MODEL__", _julia_string(canonical_model))
+    with _temporary_julia_files() as (csv_path, jl_script_path, result_path):
         df.to_csv(csv_path, index=False, encoding="utf-8")
-        jl_script = f"""
+        encoder = _JULIA_JSON_ENCODER if structured else ""
+        jl_script = encoder + f"""
     import Pkg
 
     for pkg in ["CSV", "DataFrames"]
@@ -259,10 +382,67 @@ def regression(
     data = CSV.read({_julia_string(csv_path)}, DataFrame; normalizenames=false)
 
     {model_calls[canonical_model]}
+    {extract_code}
     """
         with open(jl_script_path, "w", encoding="utf-8", newline="\n") as script:
             script.write(jl_script)
-        return _run_julia(julia_exe_path, jl_script_path)
+        if not structured:
+            return _run_julia(julia_exe_path, jl_script_path)
+        env = dict(os.environ)
+        env["SIPY_RESULT_PATH"] = result_path
+        error = None
+        stdout = stderr = ""
+        try:
+            completed = _run_julia_process(
+                julia_exe_path, jl_script_path, env=env)
+            stdout, stderr = completed.stdout, completed.stderr
+        except subprocess.CalledProcessError as exc:
+            error = exc
+            stdout, stderr = exc.stdout or "", exc.stderr or ""
+        fragment, warnings = _read_fragment(result_path)
+        fragment = fragment or {"summary": {}, "tables": [],
+                                "figures": [], "metadata": {}}
+        metadata = dict(fragment["metadata"])
+        metadata["model"] = canonical_model
+        metadata["requested_model"] = model_type
+        if canonical_model == "lasso":
+            metadata["note"] = ("Legacy lasso-labelled OLS demonstration; "
+                                "not genuine Lasso.")
+        if warnings:
+            metadata["warnings"] = list(
+                metadata.get("warnings") or []) + warnings
+        meaningful = _results.has_meaningful_content(fragment)
+        if error is None:
+            status, error_dict = "ok", None
+        else:
+            status = "partial" if meaningful else "error"
+            error_dict = {"type": type(error).__name__,
+                          "message": str(error),
+                          "returncode": error.returncode}
+        return _results.make_envelope(
+            "julia", "regression", summary=fragment["summary"],
+            tables=fragment["tables"], figures=fragment["figures"],
+            stdout=stdout, stderr=stderr, status=status,
+            error=error_dict, metadata=metadata)
+
+
+def regression(df, response, predictors=None, model_type="ols",
+               julia_exe_path="..\\portable_julia\\bin\\julia.exe"):
+    """Legacy Julia regression returning a list of output lines."""
+    return _regression_impl(df, response, predictors, model_type,
+                            julia_exe_path, structured=False)
+
+
+def regression_structured(df, response, predictors=None, model_type="ols",
+                          julia_exe_path="..\\portable_julia\\bin\\julia.exe"):
+    """Structured Julia regression returning a schema-1.0 envelope.
+
+    Summary: n, rmse, r_squared. Table ``coefficients``: term, estimate.
+    The ``lasso`` label is an OLS demonstration, noted in metadata.
+    Execution failures return partial/error envelopes.
+    """
+    return _regression_impl(df, response, predictors, model_type,
+                            julia_exe_path, structured=True)
 
 
 def execute(
