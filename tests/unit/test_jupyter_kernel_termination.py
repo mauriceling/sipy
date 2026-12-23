@@ -4,6 +4,9 @@ from unittest.mock import Mock
 
 import pytest
 
+pytest.importorskip("ipykernel", reason="ipykernel is not installed")
+pytest.importorskip("jupyter_client", reason="jupyter_client is not installed")
+
 from sipy import SiPy_Shell
 from sipy_kernel.kernel.kernel import SiPyKernel
 

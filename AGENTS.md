@@ -473,6 +473,38 @@ Supporting validation and outstanding acceptance:
 - Syntax compilation passed, and five stubbed-dependency `SiPy_Shell` initialization cases passed in the isolated supporting environment. The focused pytest file was not executed there because the full SiPy dependency environment was unavailable; no authoritative test pass is claimed.
 - Authoritative Python 3.13.13 focused/full-suite validation, `git diff --check`, independent review, commit, and push remain outstanding.
 
+#### P16-04: Jupyter kernel reliability and testing
+
+Status: IMPLEMENTED, AWAITING AUTHORITATIVE VALIDATION AND INDEPENDENT REVIEW. Do not mark P16-04 complete or accepted until the project owner accepts the validated implementation.
+
+Kernel contracts and corrections:
+
+- Initialization records clear `sipy_shell = None` / `sipy_ready = False` state before any failure point. `SIPY_PY` must name a file; otherwise the existing cwd-ancestor and `~/.sipy` fallbacks are searched. Import failure, shell-construction failure, or a shell without callable `interpret()` leaves the kernel not ready with a useful error. Package version checks tolerate pre-release version strings.
+- Malformed or non-positive `SIPY_MAX_THREADS`, `SIPY_MAX_OUTPUT_SIZE`, and `SIPY_EXEC_TIMEOUT` values fall back to their defaults (10, 1048576, 30) instead of aborting initialization. `session.set_timeout` likewise rejects non-positive or malformed values without changing the current timeout. Existing environment variable names and defaults are preserved.
+- Comment-only and empty cells execute successfully without invoking the shell. Multi-command cells skip blank/comment lines and stop at termination. Worker exceptions return Jupyter error replies including captured stdout/stderr; output truncation is reported in characters; silent cells send no output and close any figures instead of accumulating them. Figures are closed after sending, rendering failure, or send failure.
+- Thread-timeout policy: Python worker threads cannot be safely forcibly terminated, so a timeout does not cancel execution. A timed-out worker remains in active-thread tracking (guarded by a lock, pruned when dead, removed by the worker itself on completion), the timeout reply states the command may still be running, and subsequent cells are rejected with `SiPyExecutionBusy` until it finishes, because workers share one SiPy shell and `redirect_stdout`/`redirect_stderr` are process-wide. Shutdown scheduling failures on one event loop do not prevent scheduling on the other or break the execute reply.
+- The `_is_safe_command` substring blacklist is an optional keyword filter only: it has false positives, can be bypassed, is not a security sandbox, and does not prevent arbitrary code execution. SiPy remains a trusted, single-user desktop environment. Existing enable/disable configuration and blocking behaviour are preserved; messages now state the limitation.
+- `language_info` and `do_kernel_info()` are consistent (`sipy`, `text/x-sipy`, `.sipy`); completion covers SiPy commands, workspace variables, and session commands with deduplicated sorted matches.
+
+Tests added:
+
+- `tests/unit/test_jupyter_kernel.py` (45 tests) covers initialization success/failure and configuration validation, empty/comment-only/multi-command cells, output/error capture, silent execution, truncation, HTML cells, keyword-filter false positives and disable behaviour, session configuration, timeout/busy thread policy, Matplotlib transmission and cleanup, completion, kernel metadata, and shutdown scheduling. It requires no live Jupyter server, GUI, or network.
+- `tests/unit/test_jupyter_kernel_termination.py` now skips clearly when `ipykernel`/`jupyter_client` are unavailable, so core testing does not require Jupyter packages.
+- `tests/optional/test_jupyter_kernel_optional.py` launches a real SiPy kernel through `jupyter_client` with a temporary kernelspec and temporary log file, without reading or modifying any installed kernelspec, and skips clearly when Jupyter dependencies or `sipy.py` are unavailable.
+
+Supporting validation:
+
+- Isolated Python 3.12.3 checks with ipykernel 7.4.0 and jupyter_client 8.10.0 passed 45 kernel unit tests in 2.03s; the optional real-kernel test skipped there because the isolated copy had no `sipy.py`. The termination tests were not run in isolation because they import the full SiPy shell.
+- Authoritative Python 3.13.13 focused validation reported by the project owner: `tests/unit/test_jupyter_kernel.py` plus `tests/unit/test_jupyter_kernel_termination.py` gave 52 passed in 7.10s. The optional real-kernel test initially failed in that environment because the test harness passed a non-existent `kernel_cmd` trait to `KernelManager`, silently launching the default Python kernel; the harness now uses a temporary kernelspec discovered through `JUPYTER_PATH`, verified end-to-end in the isolated supporting environment against a fake SiPy shell (1 passed). Authoritative optional real-kernel rerun, full-suite validation, `git diff --check`, independent review, commit, and push remain outstanding.
+
+Known limitations:
+
+- Timed-out commands keep running and block subsequent cells until they finish; there is no safe thread cancellation.
+- Stdout/stderr redirection is process-wide, so output from other kernel threads during a cell can be captured or interleaved.
+- Captured output is truncated only after capture, so a command producing unbounded output can still consume memory before truncation.
+- The keyword filter is not a sandbox (see above).
+- Jupyter remains optional trusted local execution; no process-based execution or new asynchronous framework was introduced.
+
 ## General Expectations
 
 Prioritise correctness, reliability, maintainability, numerical accuracy, data integrity and backward compatibility.

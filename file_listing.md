@@ -90,6 +90,11 @@ navigational guide, not a complete filesystem inventory.
   bookkeeping, and interactive error handling.
 - `tests/unit/test_interpreter_parser.py` checks command tokenization and
   parsing, including quoted and keyword arguments.
+- `tests/unit/test_jupyter_kernel.py` covers Jupyter kernel initialization,
+  cell execution, thread-timeout policy, figures, completion, metadata,
+  and the keyword-filter limitation without a live Jupyter server.
+- `tests/unit/test_jupyter_kernel_termination.py` covers termination
+  commands requesting kernel shutdown without stopping the notebook server.
 - `tests/unit/test_julia_integration.py` covers mocked Julia discovery,
   subprocess execution, temporary-file cleanup, data transfer, model
   aliases, and validation without requiring an installed Julia runtime.
@@ -115,6 +120,9 @@ navigational guide, not a complete filesystem inventory.
 
 - `tests/optional/test_r_integration_optional.py` executes a minimal real
   R script when Rscript is discoverable and skips clearly otherwise.
+- `tests/optional/test_jupyter_kernel_optional.py` launches a real SiPy
+  kernel through `jupyter_client` when Jupyter dependencies are available
+  and skips clearly otherwise.
 - `tests/optional/test_julia_integration_optional.py` executes a minimal
   real Julia script when Julia is discoverable and skips clearly otherwise.
 

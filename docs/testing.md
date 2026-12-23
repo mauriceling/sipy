@@ -78,6 +78,20 @@ The real-Julia profile is separate and skips when Julia is unavailable:
 python -m pytest tests/optional/test_julia_integration_optional.py -rs
 ```
 
+Jupyter kernel unit tests use mocks and fake shells; they do not require a live Jupyter server, GUI, or network, and skip clearly when `ipykernel`/`jupyter_client` are unavailable:
+
+```powershell
+python -m pytest tests/unit/test_jupyter_kernel.py tests/unit/test_jupyter_kernel_termination.py -q
+```
+
+The optional real-kernel profile launches an actual SiPy kernel process through `jupyter_client` with a temporary kernelspec, without modifying any installed kernelspec or requiring JupyterLab. It skips clearly when the Jupyter dependencies or `sipy.py` are unavailable:
+
+```powershell
+python -m pytest tests/optional/test_jupyter_kernel_optional.py -rs
+```
+
+Core Python testing does not require a live Jupyter process.
+
 ## Test isolation
 
 Initial tests use deterministic in-memory inputs and do not access files, external runtimes or network resources. Future tests should use temporary directories for file operations and must not overwrite repository data or execution logs.
