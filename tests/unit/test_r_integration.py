@@ -344,3 +344,44 @@ def test_generated_script_escapes_temp_path():
     code = r_wrap._read_csv_code(path)
 
     assert r'C:\\Users\\Test User\\Temp \"quoted\"\\data.csv' in code
+
+@pytest.mark.parametrize(
+    ("method", "expected_terms"),
+    [
+        (
+            "cox-interaction",
+            ['"`age group`"', '"`α score`"'],
+        ),
+        (
+            "frailty-cox",
+            ['frailty_term <- "`age group`"', 'fixed_effects <- c("`α score`")'],
+        ),
+    ],
+)
+def test_survival_dynamic_formulas_quote_covariate_identifiers(
+    fake_rscript, monkeypatch, method, expected_terms
+):
+    dataframe = pd.DataFrame(
+        {
+            "time": [1, 2, 3],
+            "event": [1, 0, 1],
+            "age group": [20, 30, 40],
+            "α score": [1.5, 2.5, 3.5],
+        }
+    )
+    calls = capture_run(monkeypatch)
+
+    r_wrap.survival_analysis(
+        dataframe,
+        "time",
+        "event",
+        method=method,
+        covariates=["age group", "α score"],
+        rscript_exe_path=str(fake_rscript),
+    )
+
+    script = calls[0]["script"]
+    for expected_term in expected_terms:
+        assert expected_term in script
+    assert '"age group"' not in script
+    assert '"α score"' not in script

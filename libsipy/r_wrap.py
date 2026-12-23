@@ -3,12 +3,12 @@ libsipy (R-Wrap): Collection of R-Based Functions for SiPy
 
 Date created: 16th March 2025
 
-License: GNU General Public License version 3 for academic or 
+License: GNU General Public License version 3 for academic or
 not-for-profit use only
 
-SiPy package is free software: you can redistribute it and/or 
-modify it under the terms of the GNU General Public License as 
-published by the Free Software Foundation, either version 3 of the 
+SiPy package is free software: you can redistribute it and/or
+modify it under the terms of the GNU General Public License as
+published by the Free Software Foundation, either version 3 of the
 License, or (at your option) any later version.
 
 This program is distributed in the hope that it will be useful,
@@ -44,10 +44,15 @@ def _r_string(value):
 def _r_identifier(name):
     """Return an R identifier, backtick-quoting non-syntactic names."""
     name = str(name)
-    if _R_SYNTACTIC_NAME.match(name) and name not in {
-        "if", "else", "repeat", "while", "function", "for", "in", "next",
-        "break", "TRUE", "FALSE", "NULL", "Inf", "NaN", "NA",
-    }:
+    if (
+        _R_SYNTACTIC_NAME.match(name)
+        and not re.match(r"^\.[0-9]", name)
+        and name not in {
+            "if", "else", "repeat", "while", "function", "for", "in", "next",
+            "break", "TRUE", "FALSE", "NULL", "Inf", "NaN", "NA",
+            "NA_integer_", "NA_real_", "NA_complex_", "NA_character_",
+        }
+    ):
         return name
     return "`" + name.replace("\\", "\\\\").replace("`", "\\`") + "`"
 
@@ -169,7 +174,7 @@ def ensure_r_package(package_name):
         install.packages("{package_name}", repos="https://cloud.r-project.org")
     }}
     """
-       
+
 def anova(df, response, factors, method="anova", covariates=None, posthoc_tests=None, plots=None, rscript_exe_path="..\\portable_R\\bin\\Rscript.exe"):
     rscript_exe_path = _validate_executable(rscript_exe_path)
     method = str(method).lower()
@@ -374,11 +379,11 @@ def anova(df, response, factors, method="anova", covariates=None, posthoc_tests=
                 data$%s <- as.factor(data$%s)""" % (f, f)
         for c in covariates_code:
             conversion_code = conversion_code + """
-                data$%s <- as.numeric(data$%s)""" % (c, c) 
-   
+                data$%s <- as.numeric(data$%s)""" % (c, c)
+
         r_script = f"""
         data <- {_read_csv_code(csv_path)}
-    
+
         {conversion_code}
 
         {models[method]}
@@ -413,11 +418,11 @@ def anova(df, response, factors, method="anova", covariates=None, posthoc_tests=
 
         _write_r_script(r_script_path, r_script)
         return _run_rscript(rscript_exe_path, r_script_path)
-     
+
 def regression(df, response, predictors=None, model_type="lm", rscript_exe_path="/usr/local/bin/Rscript"):
     """"
     Runs a regression in R using subprocess with a specific R executable.
-    Supports lm, glm, poisson, negbinom, multinom, polr, hurdle, zeroinfl, 
+    Supports lm, glm, poisson, negbinom, multinom, polr, hurdle, zeroinfl,
     randomForest, svm, lasso, ridge, svr, decision tree, gradient boosting, ElasticNet.
 
     Parameters:
@@ -693,7 +698,7 @@ def survival_analysis(df, time, event, time2=None, method="kaplan-meier", group=
                 fg_model <- crr(ftime = data${time_code}, fstatus = data${cause_code}, cov1 = data.frame(group = data$group_numeric))
                 print(summary(fg_model))
             """,
-            "cox": f""" 
+            "cox": f"""
                 surv_obj <- Surv(data${time_code}, data${event_code})
                 cox_model <- coxph(surv_obj ~ {formula}, data = data)
                 print(summary(cox_model))
@@ -713,9 +718,9 @@ def survival_analysis(df, time, event, time2=None, method="kaplan-meier", group=
             "cox-interaction": f"""
                 surv_obj <- Surv(data${time_code}, data${event_code})
                 # Build formula with 2-way interactions
-                rhs <- paste("(", paste(c({', '.join(_r_string(v) for v in covariates)}), collapse=" + "), ")", sep="")
+                rhs <- paste("(", paste(c({', '.join(_r_string(v) for v in covariates_code)}), collapse=" + "), ")", sep="")
                 formula_str <- as.formula(paste("surv_obj ~", rhs, "^2"))
-            
+
                 interaction_model <- coxph(formula_str, data = data)
                 print(summary(interaction_model))
 
@@ -732,8 +737,8 @@ def survival_analysis(df, time, event, time2=None, method="kaplan-meier", group=
             """,
             "frailty-cox": f"""
                 surv_obj <- Surv(data${time_code}, data${event_code})
-                frailty_term <- {_r_string(covariates[0]) if covariates else _r_string("")}
-                fixed_effects <- c({', '.join(_r_string(v) for v in covariates[1:])})
+                frailty_term <- {_r_string(covariates_code[0]) if covariates_code else _r_string("")}
+                fixed_effects <- c({', '.join(_r_string(v) for v in covariates_code[1:])})
                 if (length(fixed_effects) > 0) {{
                     rhs <- paste(c(fixed_effects, paste0("frailty(", frailty_term, ")")), collapse = " + ")
                 }} else {{
@@ -859,7 +864,7 @@ def survival_analysis(df, time, event, time2=None, method="kaplan-meier", group=
                 surv_obj <- Surv(data${time_code}, data${event_code})
                 # Convert group (or whichever variable) into numeric
                 data$group_numeric <- as.numeric(as.factor(data${group_code}))
-            
+
                 # Fit time-dependent Cox model (log-time interaction with group_numeric)
                 cox_td_model <- coxph(surv_obj ~ tt(group_numeric), data = data,
                                       tt = function(x, t, ...) x * log(t))
