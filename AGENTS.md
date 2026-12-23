@@ -101,18 +101,24 @@ Always report actual test results. Never claim tests passed unless they were exe
 
 Environment: Conda `sipy`, Python 3.13.13.
 
-Latest full-suite result:
+Latest authoritative full-suite result:
 
-- Tests collected: 477
-- Passed: 477
+- Tests collected: 497
+- Passed: 497
 - Failed: 0
-- Warnings: 9
+- Warnings: 8
+- Execution time: 7.28 seconds
 
-The project owner reported this 477 passed, 9 warnings baseline after the Phase 1.4 closure cleanup. The earlier Assignment 1.4.1 result was 477 passed, 12 warnings in 6.76 seconds; the three-warning reduction followed removal of deprecated `DataFrame.drop(..., inplace=False)` occurrences from `df_remove()`.
+The project owner executed `python -m pytest` and confirmed the result. `git diff --check` returned clean, and `git status --short` returned no changes.
 
-The latest verified implementation commit before Phase 1.5 is:
+Warning classification:
 
-`a8a6ddbb16f9bbe36f86209e44b694e5a61d6307`
+1. One Shapiro-Wilk warning is expected. The corresponding test verifies that a sample shorter than the minimum supported size raises the expected SciPy validation warning.
+2. Two Pandas4 deprecation warnings originate inside Pingouin's repeated-measures ANOVA implementation. They concern its use of the deprecated `inplace` argument in `DataFrame.dropna()`.
+3. Four numerical divide-by-zero warnings originate inside Pingouin's linear regression implementation during regression tests. They are non-blocking, but should remain visible in test reports.
+4. One skipped-correlation warning originates inside Pingouin. It documents the known difference between its Python Minimum Covariance Determinant implementation and the original Matlab implementation.
+
+These warnings are documented as non-blocking observations. They are not test failures and do not currently prevent phase closure. Do not suppress or misattribute third-party warnings.
 
 ### Portable Runtime
 
@@ -191,9 +197,11 @@ Phase 1.4 disposition: COMPLETE WITH NON-BLOCKING NOTES.
 
 The two additional warnings relative to the 435-test baseline were attributed to additional test occurrences of the pre-existing Pandas deprecation for `DataFrame.drop(..., inplace=False)` in `df_remove()`. The deprecated argument was removed in the Phase 1.4 closure cleanup, and `sipy.py` now documents comma-separated multi-column merge and pivot arguments. The project owner subsequently reported Phase 1.4 complete with a 477 passed, 9 warnings baseline.
 
-Phase 1.5: Statistical Function Validation. IMPLEMENTED, AWAITING AUTHORITATIVE VALIDATION AND REVIEW.
+Phase 1.5: Statistical Function Validation. COMPLETE.
 
-Assignment 1.5.0 assessed all 47 functions in `libsipy/base.py` and reported READY FOR IMPLEMENTATION. The project owner authorised implementation on 2026-12-23.
+Assignment 1.5.0: Statistical Function Validation Assessment. COMPLETE.
+
+Assignment 1.5.0 assessed the statistical functions in `libsipy/base.py` and reported READY FOR IMPLEMENTATION. The project owner authorised implementation on 2026-12-23.
 
 Phase 1.5 changes include:
 
@@ -210,7 +218,7 @@ Phase 1.5 changes include:
 - `DistributionFit()` no longer requires undeclared `fitter`; it fits a supported SciPy candidate set and returns an AIC-ranked DataFrame.
 - Regression tests cover discriminating Student/Welch cases, distance correlation, effect-size estimands, TOST, Kruskal-Wallis, variance tests, repeated-measures subject exclusion, regression, circular correlations, distribution fitting, and command-label mapping.
 
-Files changed:
+Files changed during Phase 1.5 implementation:
 
 - `libsipy/base.py`
 - `sipy.py`
@@ -218,7 +226,79 @@ Files changed:
 - `requirements-runtime.txt`
 - `AGENTS.md`
 
-Authoritative Python 3.13.13 validation, Colin's review, commit, and push remain outstanding. Do not mark Phase 1.5 complete until the project owner accepts the validated implementation.
+### Phase 1.5 Review Corrections
+
+Two targeted review findings were addressed and accepted.
+
+**P15-R01: DistributionFit AIC/BIC parameter counting**
+
+SciPy distribution fitting returns fixed parameters in the returned parameter tuple. These parameters must not be counted as freely estimated parameters when calculating AIC and BIC.
+
+The correction calculates the free parameter count by subtracting the number of fixed fitting arguments from the returned parameter count:
+
+```python
+parameter_count = len(parameters) - len(fit_kwargs)
+```
+
+This is correct for the current candidate definitions, where `fit_kwargs` contains only fixed parameter arguments such as `floc` and `fscale`.
+
+Regression coverage independently calculates expected AIC and BIC values for representative unconstrained and constrained distributions.
+
+P15-R01 review status: ACCEPTED.
+
+Commit:
+
+`55f75efd456784d2af97e6eb470439776e40912d`
+
+**P15-R02: Linear regression intercept default consistency**
+
+The positional and keyword forms of the linear regression command previously had inconsistent defaults.
+
+The keyword form now defaults to including an intercept, matching the positional form and the underlying `regressionLinear()` API. Explicit `intercept=true` and `intercept=false` remain supported.
+
+Users who require a regression without an intercept must explicitly specify `intercept=false`.
+
+Regression coverage verifies both command forms, their defaults, explicit options, and equivalent coefficients.
+
+P15-R02 review status: ACCEPTED.
+
+Commit:
+
+`4353b5082ea1dae803584b49cb609282d93e02fd`
+
+### Phase 1.5 Verification
+
+Environment: Conda `sipy`, Python 3.13.13.
+
+Final authoritative full regression suite:
+
+- Tests collected: 497.
+- Passed: 497.
+- Failed: 0.
+- Warnings: 8.
+- Execution time: 7.28 seconds.
+
+The project owner executed the unfiltered `python -m pytest` command. All tests passed.
+
+`git diff --check` returned clean.
+
+`git status --short` returned no changes.
+
+Warning sources and their classification are documented under Latest Development Regression.
+
+### Phase 1.5 Completion Assessment
+
+Phase 1.5 completion assessment: ACCEPTED.
+
+Phase 1.5 disposition: COMPLETE WITH NON-BLOCKING NOTES.
+
+The implementation and two targeted review corrections have been accepted. The authoritative Python 3.13.13 regression suite passes in full.
+
+The review identified and corrected the AIC/BIC free-parameter counting defect and the inconsistent linear regression intercept default.
+
+The review was targeted and risk-based. It does not constitute exhaustive mathematical certification of every statistical method or every possible input combination. The regression suite provides evidence of correctness for the tested contracts and cases, not a guarantee of universal statistical correctness.
+
+The eight warnings are classified as expected test behaviour or non-blocking third-party library behaviour. No outstanding blocking findings remain from the Phase 1.5 review.
 
 Do not infer authorization for unfinished phases from this status. Wait for the project owner to provide the relevant assignment.
 
