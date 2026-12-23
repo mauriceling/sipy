@@ -546,7 +546,7 @@ P17-01: deferred pending ProjEB reaching a sufficiently stable stage. P17-02 is 
 
 #### P17-02: Data Import, Export and Profiling
 
-**Status: IMPLEMENTED, VALIDATED, INDEPENDENTLY REVIEWED, COMMITTED AND PUSHED. AWAITING FORMAL PROJECT-OWNER ACCEPTANCE.**
+**Status: IMPLEMENTED, VALIDATED, INDEPENDENTLY REVIEWED, COMMITTED, PUSHED, AND ACCEPTED.**
 
 Implementation and all six independent review corrections are complete. Do not mark P17-02 formally complete until the project owner accepts it.
 
@@ -597,7 +597,7 @@ All six findings from the independent review were resolved:
 - No legacy `.xls` support or mandatory Excel dependency.
 - No project directory, manifest or ProjEB integration. P17-02 remains independent of deferred P17-01.
 
-**Disposition: IMPLEMENTED, VALIDATED AND INDEPENDENTLY REVIEWED. AWAITING PROJECT-OWNER ACCEPTANCE.**
+**Disposition: IMPLEMENTED, VALIDATED AND INDEPENDENTLY REVIEWED, AND ACCEPTED.**
 
 ## General Expectations
 
