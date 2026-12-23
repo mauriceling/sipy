@@ -481,3 +481,58 @@ def test_regression_structured_real_julia():
     assert rows[0][0] == "Intercept"
     assert abs(rows[0][1] - 1.0) < 1e-8
     assert abs(rows[1][1] - 2.0) < 1e-8
+
+
+def test_structured_missing_executable_returns_error_envelope(
+        dataframe, tmp_path):
+    envelope = julia_wrap.regression_structured(
+        dataframe, 'y "value"', ["x one"],
+        julia_exe_path=str(tmp_path / "no-julia"))
+    assert envelope["status"] == "error"
+    assert envelope["error"]["type"] == "FileNotFoundError"
+    with pytest.raises(ValueError):
+        julia_wrap.regression_structured(
+            dataframe, 'y "value"', ["x one"], model_type="ridge",
+            julia_exe_path=str(tmp_path / "no-julia"))
+
+
+def test_structured_launch_oserror_returns_error_envelope(
+        dataframe, fake_julia, monkeypatch):
+    def boom(command, **kwargs):
+        raise OSError("cannot launch")
+    monkeypatch.setattr(julia_wrap.subprocess, "run", boom)
+    envelope = julia_wrap.regression_structured(
+        dataframe, 'y "value"', ["x one"],
+        julia_exe_path=str(fake_julia))
+    assert envelope["status"] == "error"
+    assert envelope["error"]["message"] == "cannot launch"
+
+
+def test_structured_malformed_sidecar_field_types(
+        dataframe, fake_julia, monkeypatch):
+    _structured_run(monkeypatch, fragment={
+        "summary": {"n": 3}, "tables": 5, "figures": "x",
+        "metadata": {"warnings": 7}})
+    envelope = julia_wrap.regression_structured(
+        dataframe, 'y "value"', ["x one"],
+        julia_exe_path=str(fake_julia))
+    assert envelope["status"] == "ok"
+    assert envelope["tables"] == [] and envelope["figures"] == []
+    warnings = envelope["metadata"]["warnings"]
+    assert any("tables discarded" in w for w in warnings)
+    assert any("metadata.warnings discarded" in w for w in warnings)
+
+
+def test_encoder_records_nonfinite_warnings(dataframe, fake_julia,
+                                            monkeypatch):
+    calls = _structured_run(monkeypatch, fragment=dict(
+        _FRAGMENT, summary={"n": 3, "rmse": 0.0, "r_squared": None},
+        metadata={"model": "lm",
+                  "warnings": ["non-finite value converted to null"]}))
+    envelope = julia_wrap.regression_structured(
+        dataframe, 'y "value"', ["x one"],
+        julia_exe_path=str(fake_julia))
+    assert envelope["summary"]["r_squared"] is None
+    assert "non-finite value converted to null" in \
+        envelope["metadata"]["warnings"]
+    assert "sipy_warnings" in calls[0]["script"]

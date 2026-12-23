@@ -136,13 +136,20 @@ function sipy_json_escape(s)
     end
     return String(take!(out))
 end
+sipy_warnings = String[]
 function sipy_json_value(v)
     if v === missing || v === nothing
         return "null"
     elseif v isa Bool
         return v ? "true" : "false"
     elseif v isa Number
-        return isfinite(v) ? string(v) : "null"
+        if isfinite(v)
+            return string(v)
+        else
+            push!(sipy_warnings,
+                  "non-finite value converted to null")
+            return "null"
+        end
     elseif v isa AbstractString
         return "\"" * sipy_json_escape(String(v)) * "\""
     elseif v isa AbstractVector
@@ -166,7 +173,8 @@ _JULIA_EXTRACT = r"""
             "},\"tables\":[{\"name\":\"coefficients\"," *
             "\"columns\":[\"term\",\"estimate\"],\"rows\":[" * rows *
             "]}],\"figures\":[],\"metadata\":{\"model\":" *
-            sipy_json_value(__MODEL__) * "}}"
+            sipy_json_value(__MODEL__) * ",\"warnings\":" *
+            sipy_json_value(sipy_warnings) * "}}"
         write(ENV["SIPY_RESULT_PATH"], fragment)
     end
 """
@@ -196,8 +204,12 @@ def _read_fragment(path):
     if not isinstance(metadata, dict):
         warnings.append("sidecar metadata discarded: not an object")
         metadata = {}
+    raw_tables = fragment.get("tables") or []
+    if not isinstance(raw_tables, list):
+        warnings.append("sidecar tables discarded: not a list")
+        raw_tables = []
     tables = []
-    for table in fragment.get("tables") or []:
+    for table in raw_tables:
         try:
             _results.make_envelope("julia", "regression", tables=[table])
         except (ValueError, TypeError):
@@ -205,8 +217,12 @@ def _read_fragment(path):
             warnings.append(f"invalid sidecar table discarded: {name}")
         else:
             tables.append(table)
+    raw_figures = fragment.get("figures") or []
+    if not isinstance(raw_figures, list):
+        warnings.append("sidecar figures discarded: not a list")
+        raw_figures = []
     figures = []
-    for figure in fragment.get("figures") or []:
+    for figure in raw_figures:
         try:
             _results.make_envelope("julia", "regression", figures=[figure])
         except (ValueError, TypeError):
@@ -252,7 +268,6 @@ def _regression_impl(
     list of str
         Output from Julia as a list of strings.
     """
-    julia_exe_path = _validate_executable(julia_exe_path)
     model_type = str(model_type).lower()
     model_aliases = {"lm": "lm", "ols": "lm", "lasso": "lasso"}
     if model_type not in model_aliases:
@@ -295,6 +310,7 @@ def _regression_impl(
     if missing:
         raise ValueError(f"Missing DataFrame column(s): {missing}")
 
+    julia_exe_path = _validate_executable(julia_exe_path)
     response_jl = _julia_string(response)
     predictors_jl = "[" + ", ".join(
         _julia_string(predictor) for predictor in predictors
@@ -399,6 +415,8 @@ def _regression_impl(
         except subprocess.CalledProcessError as exc:
             error = exc
             stdout, stderr = exc.stdout or "", exc.stderr or ""
+        except OSError as exc:
+            error = exc
         fragment, warnings = _read_fragment(result_path)
         fragment = fragment or {"summary": {}, "tables": [],
                                 "figures": [], "metadata": {}}
@@ -408,9 +426,14 @@ def _regression_impl(
         if canonical_model == "lasso":
             metadata["note"] = ("Legacy lasso-labelled OLS demonstration; "
                                 "not genuine Lasso.")
+        existing_warnings = metadata.get("warnings") or []
+        if not isinstance(existing_warnings, list) or not all(
+                isinstance(item, str) for item in existing_warnings):
+            warnings = warnings + [
+                "sidecar metadata.warnings discarded: not a list of strings"]
+            existing_warnings = []
         if warnings:
-            metadata["warnings"] = list(
-                metadata.get("warnings") or []) + warnings
+            metadata["warnings"] = list(existing_warnings) + warnings
         meaningful = _results.has_meaningful_content(fragment)
         if error is None:
             status, error_dict = "ok", None
@@ -418,7 +441,7 @@ def _regression_impl(
             status = "partial" if meaningful else "error"
             error_dict = {"type": type(error).__name__,
                           "message": str(error),
-                          "returncode": error.returncode}
+                          "returncode": getattr(error, "returncode", None)}
         return _results.make_envelope(
             "julia", "regression", summary=fragment["summary"],
             tables=fragment["tables"], figures=fragment["figures"],
@@ -441,8 +464,15 @@ def regression_structured(df, response, predictors=None, model_type="ols",
     The ``lasso`` label is an OLS demonstration, noted in metadata.
     Execution failures return partial/error envelopes.
     """
-    return _regression_impl(df, response, predictors, model_type,
-                            julia_exe_path, structured=True)
+    try:
+        return _regression_impl(df, response, predictors, model_type,
+                                julia_exe_path, structured=True)
+    except OSError as error:
+        return _results.make_envelope(
+            "julia", "regression", status="error",
+            error={"type": type(error).__name__,
+                   "message": str(error), "returncode": None},
+            metadata={"model": str(model_type).lower()})
 
 
 def execute(
