@@ -309,247 +309,112 @@ Do not infer authorization for unfinished phases from this status. Wait for the 
 
 ### Phase 1.6: Optional Integration Reliability and Test Coverage. COMPLETE (recommended by P16-06 assessment, awaiting project-owner formal closure).
 
+### Phase 1.6: Optional Integration Reliability and Test Coverage. COMPLETE and formally closed.
+
+All six assignments, P16-01 through P16-06, have been implemented, validated, independently reviewed, and accepted. The final authoritative full-suite result was 652 passed, 9 warnings, in 18.46 seconds using Python 3.13.13 and pytest 8.4.2. The core profile passed 649 tests, and all three optional integration tests passed. `git diff --check` was clean.
+
+Phase 1.6 completion assessment: ACCEPTED.
+Phase 1.6 disposition: COMPLETE.
+
+### Phase 1.7: Feature Roadmap Assessment
+
+**Status: COMPLETE and ACCEPTED.**
+
 **Objective**
 
-Establish reliable, documented and regression-tested behaviour across SiPy's optional integrations without making external runtimes mandatory for core Python operation.
+Assess SiPy's existing capabilities and identify a coherent, evidence-based feature roadmap aligned with its long-term product vision.
 
-**Approved scope and assignment sequence**
+**Accepted product vision**
 
-1. **P16-01: Plugin lifecycle correctness and testing.**
-   - Validate plugin discovery, loading, duplicate loading, unloading and missing-plugin behaviour.
-   - Validate execution lifecycle ordering and exception handling.
-   - Correct confirmed defects and add focused regression tests.
+SiPy is a personal computational research environment integrating:
 
-2. **P16-02: R integration reliability and testing.**
-   - Validate executable discovery, subprocess execution, argument and data transfer, encoding, error reporting and cleanup.
-   - Add tests that do not require a live R installation, supplemented by optional integration tests.
+- Python-based statistical analysis and computation.
+- Data manipulation and management.
+- R and Julia integration.
+- Scientific visualisation.
+- Jupyter workflows.
+- Reproducible research.
 
-3. **P16-03: Julia integration reliability and testing.**
-   - Validate executable discovery, subprocess execution, argument and data transfer, encoding, error reporting and cleanup.
-   - Add tests that do not require a live Julia installation, supplemented by optional integration tests.
+Future development should prioritise coherent scientific workflows rather than accumulating features or turning SiPy into a general-purpose IDE.
 
-4. **P16-04: Jupyter kernel reliability and testing.**
-   - Validate cell execution, output and error handling, timeouts, termination, session configuration and kernel lifecycle.
-   - Review the command-filtering mechanism and document its limitations. Do not represent it as a security sandbox.
-   - Add mocked tests and optional real-kernel integration tests.
+**Assessment basis**
 
-5. **P16-05: Plotting and display integration.**
-   - Validate plotting inputs, figure lifecycle, backend behaviour, non-interactive rendering and Jupyter figure transmission.
-   - Preserve existing plotting command behaviour.
+The assessment was conducted against the pushed `main` branch following Phase 1.6 closure. It inspected the application entry point, core libraries, workspace and execution logging, statistical functions, Data Wrangler, plotting, R and Julia wrappers, Jupyter kernel, plugin manager, dependency declarations, tests, and project documentation.
 
-6. **P16-06: Optional integration test profiles and final assessment.**
-   - Establish clearly separated optional integration test profiles.
-   - Ensure core pytest remains independent of optional external runtimes.
-   - Verify optional tests skip clearly when required external runtimes are unavailable.
-   - Conduct a final phase assessment and document outstanding non-blocking limitations.
+No source code or tests were changed as part of the assessment.
 
-**Completion criteria**
+**Five capability pillars**
 
-- Critical integration contracts are documented.
-- Confirmed defects are corrected with regression coverage.
-- Optional integrations have appropriate automated test coverage.
-- Core Python tests remain independent of external runtimes.
-- Existing `.sipy` script compatibility is preserved.
-- Test results, warnings and limitations are accurately documented.
-- The final Phase 1.6 completion assessment is accepted by the project owner.
+1. **Statistical computing:** A substantial foundation already exists. Future improvements should focus on analytical workflows, diagnostics, result organisation, and reporting rather than adding statistical methods merely to increase the function count.
+
+2. **Data management:** A significant development opportunity. Data Wrangler provides core transformation operations, but configurable import/export, dataset profiling, schema and type inspection, missingness summaries, and clearer raw/processed data organisation would improve research workflows.
+
+3. **Multi-language scientific computing:** Python, R, and Julia execution are supported, but cross-language exchange remains primarily file-based and text-oriented. Structured result and data exchange is a priority. The languages need not provide identical statistical functionality.
+
+4. **Scientific visualisation:** The five existing plotting functions and Jupyter integration provide a useful foundation. Future improvements should address figure management, export, styling, and integration with analytical results.
+
+5. **Reproducible research:** The largest strategic opportunity. Existing workspaces, scripts, execution history, and environment information should eventually be connected through a lightweight research-project structure and provenance model.
+
+**Recommended feature roadmap**
+
+The following work packages were identified and prioritised. They are recommendations from the assessment, not implementation authorisations.
+
+| Assignment | Proposed scope | Priority |
+|---|---|---|
+| P17-01: Research Project Management and Provenance | Lightweight research-project structure, metadata, and relationships between data, scripts, workspaces, results, and execution records. | P1 |
+| P17-02: Data Import, Export and Profiling | Configurable data import/export, schema inspection, missingness, uniqueness, duplicates, and descriptive profiling. | P1 |
+| P17-03: Structured Cross-Language Results | Consistent structured data and result exchange between Python, R, and Julia. | P1 |
+| P17-04: Research Reporting and Analytical Artefacts | Reproducible analytical tables, figures, summaries, and reports. | P2 |
+| P17-05: Scientific Visualisation Enhancement | Improved figure export, styling, management, and integration with analytical workflows. | P2 |
+| P17-06: Usability and Documentation | Improve discoverability, workflow guidance, and documentation for the integrated research environment. | P2 |
+
+**Recommended sequence**
+
+P17-01 should establish the research-project foundation before P17-02 through P17-05 are implemented. This provides a coherent structure for datasets, analysis scripts, workspaces, results, and provenance.
+
+P17-06 can be scheduled alongside or after the relevant feature work.
+
+**Technical housekeeping findings**
+
+The assessment also identified matters that should receive separate disposition:
+
+- `installation.py` remains a legacy environment manager with historical environment assumptions.
+- `sipy.py` globally calls `warnings.filterwarnings("ignore")`. This should be reviewed because suppressing scientific, numerical, and deprecation warnings can hide useful diagnostics.
+- `docs/dependency-management.md` records an outstanding R formula parsing failure in the complete portable functional script. This requires investigation before a future portable release; passing the Phase 1.6 pytest suite does not establish that the issue is resolved.
+- `docs/dependency-management.md` refers to `sipy313` as the development environment, while the current development environment is Conda `sipy`. The documentation should be reconciled.
+
+These findings are not silently treated as resolved by closing Phase 1.7. They require separate scoped work if the project owner decides to address them.
 
 **Architectural boundaries**
 
-- Python remains mandatory; R and Julia remain optional.
-- Plugins remain trusted local Python extensions.
-- Jupyter remains trusted local execution.
-- SiPy remains a modular monolithic, single-user desktop application.
-- No multi-user server, distributed architecture, general-purpose execution sandbox, wholesale rewrite or unrelated GUI redesign is authorised by this phase.
+Future feature development should preserve the following constraints:
 
-Phase 1.6 status: COMPLETE recommended by the P16-06 final assessment; formal closure remains with the project owner.
+- SiPy remains a trusted, single-user desktop research environment.
+- Python remains mandatory; R and Julia remain optional integrations.
+- Preserve existing `.sipy` script and workspace compatibility.
+- Prefer mature libraries and incremental integration over reimplementation.
+- Do not introduce a multi-user server, distributed architecture, or database server without explicit approval.
+- Do not turn SiPy into a general-purpose IDE or attempt to replace JupyterLab, RStudio, or dedicated Julia environments.
+- Do not introduce a workflow engine before the research-project model is established.
+- Do not undertake a wholesale architectural rewrite or broad GUI redesign.
+- Do not introduce AI features before the underlying data and results interfaces are structured.
 
-No implementation assignment is authorised merely by establishing this phase. Each assignment requires its own scoped implementation instruction from the project owner.
+**Phase 1.7 completion assessment**
 
-#### P16-01: Plugin lifecycle correctness and testing
+All five capability pillars have been assessed. The principal gaps and opportunities have been identified, six proposals have been prioritised, and a recommended implementation sequence has been established.
 
-Status: COMPLETE and accepted by the project owner.
+The assessment is accepted by the project owner.
 
-Lifecycle and error-handling contract:
+Phase 1.7 completion assessment: ACCEPTED.
 
-- Existing `PluginManager` signatures, plugin architecture, synchronous execution model, and `.sipy` plugin command syntax are preserved.
-- Executing a missing plugin, or requesting its purpose or usage, raises `KeyError` after reporting that it failed to load or does not exist.
-- Lifecycle and execution failures propagate as their original exceptions. Successful execution returning `None` therefore remains distinguishable from failure.
-- After successful initialization, finalization is attempted when pre-execution, execution, or post-execution fails. Post-execution is attempted after execution failure, preserving the established lifecycle order.
-- Finalization or post-execution cleanup failures are reported but do not mask an earlier failure. If no earlier failure occurred, the cleanup failure propagates.
-- Partial initialization attempts cleanup and resets initialized state without masking the setup failure. Finalization resets initialized state even when cleanup raises.
-- Plugin command dispatch and the plugin system test unload the plugin in a `finally` block after execution or information retrieval.
-- `plugin_runner_sample.py` uses the current environment-based `PluginManager` constructor and dictionary-based execution interface.
+Phase 1.7 disposition: READY FOR FEATURE DEVELOPMENT.
 
-Tests added:
+Phase 1.7 status: COMPLETE and formally closed.
 
-- `tests/unit/test_plugin_manager.py` covers discovery/loading, duplicate loading, invalid modules, constructor failure, unloading, missing-plugin operations, normal and `None` results, failures at every lifecycle stage, cleanup-failure preservation, partial initialization, initialized-state reset, information methods, and reliable command-path unloading.
+**Governance**
 
-Supporting validation:
+Closing Phase 1.7 does not authorise implementation of any P17 assignment. The project owner must separately select and assign each implementation task. Do not begin P17-01 or another feature assignment merely because it appears in this roadmap.
 
-- Isolated Python 3.12.3 checks ran the 26 plugin-manager tests successfully, using minimal stubs only for unrelated `sipy.py` imports in the command-dispatch tests.
-- The updated sample runner was executed successfully against the sample plugin in the isolated copy.
-- Authoritative validation and independent review were completed and the project owner accepted P16-01 as complete (recorded in P16-06 housekeeping).
-
-Known limitations:
-
-- Plugins remain trusted local Python code; this work does not add sandboxing or isolation.
-- Plugin loading still reports invalid modules and constructor failures by printing and leaving the plugin unloaded, preserving the existing loading contract.
-- A plugin that overrides `initialize()` without using `BasePlugin` remains responsible for its own partial-initialization cleanup, although the manager attempts finalization after initialization failure.
-
-#### P16-02: R integration reliability and testing
-
-Status: COMPLETE and accepted by the project owner, including the P16-R01 review correction.
-
-Subprocess and temporary-file contract:
-
-- Existing public signatures, supported R method names, `.sipy` command syntax, list-of-output-lines results, and optional R status are preserved.
-- R discovery preserves portable Windows R, PATH, R-derived, and conventional installation priority, while skipping missing, non-file, or inaccessible candidates and selecting the numerically latest conventional Windows R version.
-- All R execution paths use an argument list with `shell=False`, preserve `--vanilla`, pass executable/script/keyword values as distinct arguments, decode output as UTF-8 with replacement for invalid bytes, and propagate launch failures and non-zero exits with stdout/stderr preserved.
-- DataFrame CSV and generated R script files are created in a unique temporary directory, written as UTF-8, read by R with `fileEncoding="UTF-8"` and `check.names=FALSE`, and cleaned up best-effort after success or failure without masking the original failure.
-- Generated R paths are quoted as string literals. Non-syntactic DataFrame column names are backtick-quoted in generated R code.
-- Optional `covariates`, `plots`, `posthoc_tests`, and `predictors` arguments have explicit `None` handling. Invalid methods, empty DataFrames, duplicate columns, and missing required columns fail before subprocess execution.
-- Diagnostic and survival PDF outputs remain in the current working directory as before; only temporary CSV/script files are removed.
-
-Tests added:
-
-- `tests/unit/test_r_integration.py` uses mocks and temporary executable fixtures; it does not require R. It covers discovery priority/fallback, missing/invalid candidates, spaces in paths, argument construction, `shell=False`, stdout/stderr/non-zero/launch failures, temporary-file cleanup, cleanup-failure preservation, Unicode CSV transfer, generated-script quoting, optional arguments, invalid methods/columns, and generic, regression, ANOVA, and survival paths.
-- `tests/optional/test_r_integration_optional.py` executes a minimal real R script only when Rscript is discoverable and otherwise skips clearly.
-
-Supporting validation:
-
-- Isolated Python 3.12.3 checks passed 22 mocked R integration tests; the optional real-R test skipped because Rscript was unavailable in that environment.
-- Authoritative validation and independent review were completed and the project owner accepted P16-02 (including P16-R01) as complete (recorded in P16-06 housekeeping).
-
-Known limitations:
-
-- R remains optional and trusted local code; generated R package installation behaviour in existing analysis templates was not redesigned.
-- Statistical correctness of individual R methods was outside this assignment.
-- Cleanup is best-effort: a temporary-directory removal failure is reported as a warning rather than masking the analysis result or original failure.
-
-#### P16-03: Julia integration reliability and testing
-
-Status: COMPLETE and accepted by the project owner.
-
-Discovery, subprocess, and temporary-file contract:
-
-- Existing public signatures, `.sipy` Julia command syntax, list-of-output-lines results, and optional Julia status are preserved.
-- Julia discovery preserves portable Windows Julia, PATH, conventional Windows installation, Julia-derived, and conventional Unix/macOS priority, while skipping missing, non-file, or inaccessible candidates and selecting the numerically latest conventional Windows Julia version.
-- `execute()` and `regression()` use an argument list with `shell=False`, preserve `--startup-file=no`, pass executable/script/keyword values as distinct arguments, decode output as UTF-8 with replacement for invalid bytes, and propagate launch failures and non-zero exits with stdout/stderr preserved.
-- Regression CSV and generated Julia script files are created in a unique temporary directory, written as UTF-8, and cleaned up best-effort after success or failure without masking the original failure.
-- Generated Julia string literals safely quote temporary paths, response names, and predictor names, including spaces, quotation marks, backslashes, dollar signs, and Unicode. CSV import explicitly uses `normalizenames=false` to preserve column names.
-- Empty DataFrames, duplicate columns, missing response/predictor columns, and invalid predictor specifications fail before temporary-file creation or subprocess execution. `predictors=None` selects the remaining columns.
-- Supported regression model names are `lm`, legacy alias `ols` (the default), and legacy `lasso`. The `lasso` calculation remains the existing OLS demonstration and is explicitly not genuine Lasso. `ridge` remains unsupported.
-- Existing generated-code behaviour that attempts to install CSV/DataFrames when unavailable is preserved, with clearer package-availability errors. Julia package management was not redesigned.
-
-Tests added:
-
-- `tests/unit/test_julia_integration.py` uses mocks and temporary executable fixtures; it does not require Julia. It covers discovery priority/fallback/version ordering, invalid candidates, spaces in paths, argument construction, `shell=False`, stdout/stderr/non-zero/launch failures, temporary-file cleanup, cleanup-failure preservation, DataFrame validation, default predictors, Unicode/non-syntactic names, safe Julia string generation, model aliases, unsupported models, and generated regression source.
-- `tests/optional/test_julia_integration_optional.py` executes a minimal real Julia script only when Julia is discoverable and otherwise skips clearly. It does not require network access or third-party Julia packages.
-
-Supporting validation:
-
-- Isolated Python 3.12.3 checks passed 20 mocked Julia integration tests; the optional real-Julia test skipped because Julia was unavailable in that environment.
-- Authoritative validation and independent review were completed and the project owner accepted P16-03 as complete (recorded in P16-R04 housekeeping).
-
-Known limitations:
-
-- Julia remains optional trusted local code.
-- The legacy `lasso` label does not implement genuine Lasso; it reports OLS coefficients as a demonstration for backward compatibility.
-- Generated regression code may attempt Julia package installation for CSV/DataFrames, preserving existing behaviour; this can require network access and modify the user's Julia environment.
-- Cleanup is best-effort: a temporary-directory removal failure is reported as a warning rather than masking the analysis result or original failure.
-
-#### P16-R02: Optional runtime startup compatibility
-
-Status: COMPLETE and accepted by the project owner. (Renamed from P16-R01 in P16-R04 housekeeping to resolve the duplicate identifier; the R integration review correction retains P16-R01.)
-
-Startup contract:
-
-- Missing optional Julia or R executables no longer abort `SiPy_Shell` initialization.
-- When discovery returns `None`, the existing `julia_exe` or `rscript_exe` environment value remains `None` and the corresponding `julia_mode` or `rscript_mode` is `"unavailable"`.
-- When an executable is available, existing `"embedded"` and `"external"` classifications are preserved.
-- Julia/R discovery, subprocess execution, wrappers, statistical behaviour, environment keys, and downstream command syntax were not changed.
-
-Tests added:
-
-- `tests/unit/test_optional_runtime_startup.py` constructs `SiPy_Shell` with mocked discovery results covering Julia unavailable, R unavailable, both unavailable, both embedded, and both external, without requiring actual Julia/R installations.
-
-Supporting validation and outstanding acceptance:
-
-- Syntax compilation passed, and five stubbed-dependency `SiPy_Shell` initialization cases passed in the isolated supporting environment. The focused pytest file was not executed there because the full SiPy dependency environment was unavailable; no authoritative test pass is claimed.
-- Authoritative validation and independent review were completed and the project owner accepted P16-R02 as complete (recorded in P16-R04 housekeeping).
-
-#### P16-04: Jupyter kernel reliability and testing
-
-Status: COMPLETE and accepted by the project owner.
-
-Kernel contracts and corrections:
-
-- Initialization records clear `sipy_shell = None` / `sipy_ready = False` state before any failure point. `SIPY_PY` must name a file; otherwise the existing cwd-ancestor and `~/.sipy` fallbacks are searched. Import failure, shell-construction failure, or a shell without callable `interpret()` leaves the kernel not ready with a useful error. Package version checks tolerate pre-release version strings.
-- Malformed or non-positive `SIPY_MAX_OUTPUT_SIZE` and `SIPY_EXEC_TIMEOUT` values fall back to their defaults (1048576, 30) instead of aborting initialization. `session.set_timeout` likewise rejects non-positive or malformed values without changing the current timeout.
-- Single-execution policy (clarified by P16-R03): at most one SiPy worker may execute at a time, because workers share one `SiPy_Shell` instance and `redirect_stdout`/`redirect_stderr` are process-wide. A cell submitted while a previous worker remains alive is rejected with `SiPyExecutionBusy`; once that worker finishes, another cell may execute. `SIPY_MAX_THREADS` is still accepted and validated for compatibility, but no value enables concurrent SiPy execution: values other than 1 are ignored with a startup warning, and there is no concurrency-limit setting. P16-R03 is COMPLETE and accepted by the project owner.
-- Comment-only and empty cells execute successfully without invoking the shell. Multi-command cells skip blank/comment lines and stop at termination. Worker exceptions return Jupyter error replies including captured stdout/stderr; output truncation is reported in characters; silent cells send no output and close any figures instead of accumulating them. Figures are closed after sending, rendering failure, or send failure.
-- Thread-timeout policy: Python worker threads cannot be safely forcibly terminated, so a timeout does not cancel execution. A timed-out worker remains in active-thread tracking (guarded by a lock, pruned when dead, removed by the worker itself on completion), the timeout reply states the command may still be running, and subsequent cells are rejected with `SiPyExecutionBusy` until it finishes, because workers share one SiPy shell and `redirect_stdout`/`redirect_stderr` are process-wide. Shutdown scheduling failures on one event loop do not prevent scheduling on the other or break the execute reply.
-- The `_is_safe_command` substring blacklist is an optional keyword filter only: it has false positives, can be bypassed, is not a security sandbox, and does not prevent arbitrary code execution. SiPy remains a trusted, single-user desktop environment. Existing enable/disable configuration and blocking behaviour are preserved; messages now state the limitation.
-- `language_info` and `do_kernel_info()` are consistent (`sipy`, `text/x-sipy`, `.sipy`); completion covers SiPy commands, workspace variables, and session commands with deduplicated sorted matches.
-
-Tests added:
-
-- `tests/unit/test_jupyter_kernel.py` covers initialization success/failure and configuration validation, empty/comment-only/multi-command cells, output/error capture, silent execution, truncation, HTML cells, keyword-filter false positives and disable behaviour, session configuration, timeout/busy thread policy, Matplotlib transmission and cleanup, completion, kernel metadata, and shutdown scheduling. It requires no live Jupyter server, GUI, or network.
-- `tests/unit/test_jupyter_kernel_termination.py` now skips clearly when `ipykernel`/`jupyter_client` are unavailable, so core testing does not require Jupyter packages.
-- `tests/optional/test_jupyter_kernel_optional.py` launches a real SiPy kernel through `jupyter_client` with a temporary kernelspec and temporary log file, without reading or modifying any installed kernelspec, and skips clearly when Jupyter dependencies or `sipy.py` are unavailable.
-
-Supporting validation:
-
-- Isolated Python 3.12.3 checks with ipykernel 7.4.0 and jupyter_client 8.10.0 passed 45 kernel unit tests in 2.03s; the optional real-kernel test skipped there because the isolated copy had no `sipy.py`. The termination tests were not run in isolation because they import the full SiPy shell.
-- Authoritative Python 3.13.13 focused validation reported by the project owner: `tests/unit/test_jupyter_kernel.py` plus `tests/unit/test_jupyter_kernel_termination.py` gave 52 passed in 7.10s. The optional real-kernel test initially failed in that environment because the test harness passed a non-existent `kernel_cmd` trait to `KernelManager`, silently launching the default Python kernel; the harness now uses a temporary kernelspec discovered through `JUPYTER_PATH`, verified end-to-end in the isolated supporting environment against a fake SiPy shell (1 passed).
-- Final authoritative validation reported by the project owner: 54 focused tests passed, 622 full-suite tests passed, 8 warnings, and clean `git diff --check`. At that validation `tests/unit/test_jupyter_kernel.py` contained 47 tests (the earlier 45 plus P16-R03's net additions); P16-R04 later added one plotting-to-kernel integration test, bringing the current count to 48. That later test was not part of the 54/622 run. P16-04 and P16-R03 are COMPLETE and accepted.
-
-Known limitations:
-
-- Timed-out commands keep running and block subsequent cells until they finish; there is no safe thread cancellation.
-- Stdout/stderr redirection is process-wide, so output from other kernel threads during a cell can be captured or interleaved.
-- Captured output is truncated only after capture, so a command producing unbounded output can still consume memory before truncation.
-- The keyword filter is not a sandbox (see above).
-- Jupyter remains optional trusted local execution; no process-based execution or new asynchronous framework was introduced.
-
-#### P16-05: Plotting and display integration
-
-Status: COMPLETE and accepted by the project owner, including the P16-R04 corrections.
-
-Plotting contracts and corrections:
-
-- All five `libsipy.plot` functions (`seaborn_histogram`, `seaborn_boxplot`, `seaborn_scatterplot`, `seaborn_regplot`, `seaborn_heatmap`) share one figure/axes path: a caller-supplied `ax` is honoured and its figure returned, otherwise a new figure and axes are created and the axes passed explicitly to Seaborn (the heatmap previously relied on the current axes). If plotting raises, a figure created by the function is closed so failed plots do not accumulate; a caller-supplied figure is left open. The exception propagates.
-- CLI display remains interactive (`plt.show()`); in a Jupyter kernel figures are left open for the kernel's existing capture/transmission/close mechanism, with no second transmission path. Silent and failed execution close figures (P16-04).
-- Backend: the SiPy kernel selects Matplotlib's non-interactive `Agg` backend before importing `pyplot`, so kernel plotting never opens a GUI window and backend selection does not depend on import order. `libsipy.plot` only selects `Agg` itself when pyplot has not been imported yet. Jupyter detection requires an actual IPython kernel shell or the `JPY_PARENT_PID` marker; merely importing `ipykernel` (as CLI/test processes may) no longer suppresses interactive display.
-- `SiPy_Shell.do_plot()` preserves existing command names, aliases, positional/keyword forms, and `.sipy` compatibility. Corrections: successful keyword-form heatmap now reports "Heatmap plotted successfully" instead of "Regplot"; the unknown-plot-type message lists heatmap; histogram from a DataFrame column without `data=` reports the expected format instead of raising `KeyError`; boolean/integer conversion tolerates already-converted values. Missing variables and plotting errors propagate to the interpreter's error reporting.
-
-Tests: `tests/unit/test_plotting.py` (27 tests) covers figure/axes creation, argument forwarding, caller-supplied axes, CLI show vs Jupyter no-show, repeated plotting, failure cleanup, Jupyter detection, and `do_plot` paths (histogram list/DataFrame-column, box/scatter/reg aliases, heatmap positional/keyword, type conversion, missing/invalid arguments, error propagation) using Agg and mocked display, with no GUI, Jupyter server, or network.
-
-Supporting validation: isolated Python 3.12.3 run with stubbed SiPy shell dependencies passed 27 tests (1 MatplotlibDeprecationWarning from Seaborn's boxplot `vert` argument).
-
-Authoritative validation reported by the project owner (Python 3.13.13, Conda `sipy`): an earlier run gave 74 focused tests passed, 649 full-suite tests passed, 9 warnings, and clean `git diff --check`, predating P16-R04. Latest authoritative results including P16-R04: 84 focused plotting/Jupyter kernel/termination tests passed with 1 warning, 652 full-suite tests passed with 9 warnings in 15.69 seconds, clean `git diff --check`, and optional R, Julia, and Jupyter tests all passed in the full suite. P16-05 including P16-R04 is COMPLETE and accepted.
-
-#### P16-06: Optional integration test profiles and final assessment
-
-Status: IMPLEMENTED, AWAITING PROJECT-OWNER FORMAL PHASE CLOSURE.
-
-Test-profile assessment:
-
-- `pytest.ini` sets `testpaths = tests`; a bare `python -m pytest` collects unit, integration, and optional tests. Directory placement alone does not make a test optional: optionality comes from explicit skip behaviour, verified by inspection and a supporting run.
-- Core profile: `python -m pytest tests/unit tests/integration`. It requires SiPy's Python runtime dependencies and pytest, but no R, Julia, Jupyter server, GUI, or network. Mocked R/Julia integration tests run without those runtimes; Jupyter kernel unit tests use mocks/fake shells and skip clearly without `ipykernel`/`jupyter_client`; plotting tests use Agg and mocked display.
-- Optional profile: `python -m pytest tests/optional -rs`. Real-R and real-Julia tests execute only when discovery finds Rscript/Julia and otherwise skip with a reason; they never launch a substitute interpreter. The real-kernel test launches the intended SiPy kernel through a temporary kernelspec and does not read or modify installed kernelspecs, and skips clearly without Jupyter dependencies or `sipy.py`. Supporting verification in an environment without R, Julia, or ipykernel: 3 skipped with informative reasons.
-- Full regression: `python -m pytest` (core plus optional; optional tests run when runtimes are installed, skip when not). Latest authoritative results reported by the project owner, Python 3.13.13 Conda `sipy`:
-  - Core profile: 649 passed, 9 warnings, 14.99 seconds.
-  - Optional profile: 3 passed, 12.55 seconds.
-  - Full regression: 652 passed, 9 warnings, 18.46 seconds.
-  - `git diff --check`: clean.
-  - All three optional integration tests passed in the full suite.
-- The eight Phase 1.5 warnings are unchanged; the ninth is the Seaborn/Matplotlib `vert` boxplot deprecation warning. All nine are non-blocking; dependencies were not upgraded to remove the warning.
-- No `pytest.ini` or marker change was necessary; path-selected profiles are documented in `docs/testing.md`. `file_listing.md` required no change.
-
-Final assessment: P16-01 to P16-05 (including P16-R01, P16-R02, P16-R03, and P16-R04) are implemented, validated, independently reviewed, and accepted. Confirmed integration defects have regression coverage; core tests do not require optional runtimes; optional tests have clear prerequisites and skip behaviour; R, Julia, Jupyter, plotting, and display procedures are documented and reproducible; `.sipy` compatibility is preserved; no blocking defects remain within Phase 1.6 scope. Non-blocking limitations: trusted single-user execution (keyword filter is not a sandbox; plugins are trusted code), timed-out kernel workers cannot be cancelled and block subsequent cells, process-wide stdout/stderr redirection, captured-output truncation after capture, Julia `lasso` label remains an OLS demonstration, and generated Julia code may attempt package installation. Deferred: none required for closure. Not exhaustively certified: statistical/numerical correctness beyond existing tests, security against untrusted code, and multi-user/server deployment (out of scope). Passing tests are not proof of complete statistical, numerical, or security correctness.
-
-Recommendation: **Phase 1.6: COMPLETE**, subject to project-owner formal closure.
 
 ## General Expectations
 
