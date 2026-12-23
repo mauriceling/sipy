@@ -93,6 +93,8 @@ navigational guide, not a complete filesystem inventory.
 - `tests/unit/test_julia_integration.py` covers mocked Julia discovery,
   subprocess execution, temporary-file cleanup, data transfer, model
   aliases, and validation without requiring an installed Julia runtime.
+- `tests/unit/test_optional_runtime_startup.py` covers shell startup when
+  optional Julia/R runtimes are unavailable, embedded, or external.
 - `tests/unit/test_plugin_manager.py` covers plugin discovery, loading,
   lifecycle ordering, failure cleanup, missing-plugin behaviour, and
   command-path unloading.

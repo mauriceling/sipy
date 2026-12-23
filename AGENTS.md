@@ -453,6 +453,26 @@ Known limitations:
 - Generated regression code may attempt Julia package installation for CSV/DataFrames, preserving existing behaviour; this can require network access and modify the user's Julia environment.
 - Cleanup is best-effort: a temporary-directory removal failure is reported as a warning rather than masking the analysis result or original failure.
 
+#### P16-R01: Optional runtime startup compatibility
+
+Status: IMPLEMENTED, AWAITING AUTHORITATIVE VALIDATION AND INDEPENDENT REVIEW. P16-03 remains awaiting final acceptance until this correction has been independently reviewed and validated.
+
+Startup contract:
+
+- Missing optional Julia or R executables no longer abort `SiPy_Shell` initialization.
+- When discovery returns `None`, the existing `julia_exe` or `rscript_exe` environment value remains `None` and the corresponding `julia_mode` or `rscript_mode` is `"unavailable"`.
+- When an executable is available, existing `"embedded"` and `"external"` classifications are preserved.
+- Julia/R discovery, subprocess execution, wrappers, statistical behaviour, environment keys, and downstream command syntax were not changed.
+
+Tests added:
+
+- `tests/unit/test_optional_runtime_startup.py` constructs `SiPy_Shell` with mocked discovery results covering Julia unavailable, R unavailable, both unavailable, both embedded, and both external, without requiring actual Julia/R installations.
+
+Supporting validation and outstanding acceptance:
+
+- Syntax compilation passed, and five stubbed-dependency `SiPy_Shell` initialization cases passed in the isolated supporting environment. The focused pytest file was not executed there because the full SiPy dependency environment was unavailable; no authoritative test pass is claimed.
+- Authoritative Python 3.13.13 focused/full-suite validation, `git diff --check`, independent review, commit, and push remain outstanding.
+
 ## General Expectations
 
 Prioritise correctness, reliability, maintainability, numerical accuracy, data integrity and backward compatibility.

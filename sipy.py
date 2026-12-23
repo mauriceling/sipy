@@ -76,12 +76,18 @@ class SiPy_Shell(object):
         python_path = Path(self.environment["python_exe"]).resolve()
         if sipy_dir in python_path.parents: self.environment["python_mode"] = "embedded"
         else: self.environment["python_mode"] = "external"
-        julia_path = Path(self.environment["julia_exe"]).resolve()
-        if sipy_dir in julia_path.parents: self.environment["julia_mode"] = "embedded"
-        else: self.environment["julia_mode"] = "external"
-        rscript_path = Path(self.environment["rscript_exe"]).resolve()
-        if sipy_dir in rscript_path.parents: self.environment["rscript_mode"] = "embedded"
-        else: self.environment["rscript_mode"] = "external"
+        if self.environment["julia_exe"] is None:
+            self.environment["julia_mode"] = "unavailable"
+        else:
+            julia_path = Path(self.environment["julia_exe"]).resolve()
+            if sipy_dir in julia_path.parents: self.environment["julia_mode"] = "embedded"
+            else: self.environment["julia_mode"] = "external"
+        if self.environment["rscript_exe"] is None:
+            self.environment["rscript_mode"] = "unavailable"
+        else:
+            rscript_path = Path(self.environment["rscript_exe"]).resolve()
+            if sipy_dir in rscript_path.parents: self.environment["rscript_mode"] = "embedded"
+            else: self.environment["rscript_mode"] = "external"
         self.history = {}
         self.modules = [m for m in dir(libsipy) 
                         if m not in ['__builtins__', '__cached__', '__doc__', '__file__', '__loader__', '__name__', '__package__', '__path__', '__spec__']]
