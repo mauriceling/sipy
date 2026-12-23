@@ -893,7 +893,7 @@ class SiPy_Shell(object):
                     datavar = [x.strip() for x in kwargs["data"].split(self.environment["separator"])]
                     data_valuesA = self.data[datavar[0]]
                     data_valuesB = self.data[datavar[1]]
-                retR = libsipy.base.correlatePearson(data_valuesA, data_valuesB)
+                retR = self._store_structured(libsipy.python_adapters.correlatePearson_structured(data_valuesA, data_valuesB))["stdout"]
             elif data_type in ["dataframe", "df", "frame", "table"] and operand[2].lower() == "wide":
                 if "data" not in kwargs:
                     """
@@ -922,7 +922,7 @@ class SiPy_Shell(object):
                     dB = [x.strip() for x in datavar[1].split(".")]
                     data_valuesA = libsipy.data_wrangler.df_extract(df=self.data[dA[0]], columns=dA[1], rtype="list")
                     data_valuesB = libsipy.data_wrangler.df_extract(df=self.data[dB[0]], columns=dB[1], rtype="list")
-                retR = libsipy.base.correlatePearson(data_valuesA, data_valuesB)
+                retR = self._store_structured(libsipy.python_adapters.correlatePearson_structured(data_valuesA, data_valuesB))["stdout"]
         elif operand[0].lower() in ["spearman"]:
             if data_type in ["list", "series", "tuple", "vector"]:
                 if "data" not in kwargs:
@@ -948,7 +948,7 @@ class SiPy_Shell(object):
                     datavar = [x.strip() for x in kwargs["data"].split(self.environment["separator"])]
                     data_valuesA = self.data[datavar[0]]
                     data_valuesB = self.data[datavar[1]]
-                retR = libsipy.base.correlateSpearman(data_valuesA, data_valuesB)
+                retR = self._store_structured(libsipy.python_adapters.correlateSpearman_structured(data_valuesA, data_valuesB))["stdout"]
             elif data_type in ["dataframe", "df", "frame", "table"] and operand[2].lower() == "wide":
                 if "data" not in kwargs:
                     """
@@ -977,7 +977,7 @@ class SiPy_Shell(object):
                     dB = [x.strip() for x in datavar[1].split(".")]
                     data_valuesA = libsipy.data_wrangler.df_extract(df=self.data[dA[0]], columns=dA[1], rtype="list")
                     data_valuesB = libsipy.data_wrangler.df_extract(df=self.data[dB[0]], columns=dB[1], rtype="list")
-                retR = libsipy.base.correlateSpearman(data_valuesA, data_valuesB)
+                retR = self._store_structured(libsipy.python_adapters.correlateSpearman_structured(data_valuesA, data_valuesB))["stdout"]
         elif operand[0].lower() in ["kendall"]:
             if data_type in ["list", "series", "tuple", "vector"]:
                 if "data" not in kwargs:
@@ -1003,7 +1003,7 @@ class SiPy_Shell(object):
                     datavar = [x.strip() for x in kwargs["data"].split(self.environment["separator"])]
                     data_valuesA = self.data[datavar[0]]
                     data_valuesB = self.data[datavar[1]]
-                retR = libsipy.base.correlateKendall(data_valuesA, data_valuesB)
+                retR = self._store_structured(libsipy.python_adapters.correlateKendall_structured(data_valuesA, data_valuesB))["stdout"]
             elif data_type in ["dataframe", "df", "frame", "table"] and operand[2].lower() == "wide":
                 if "data" not in kwargs:
                     """
@@ -1032,7 +1032,7 @@ class SiPy_Shell(object):
                     dB = [x.strip() for x in datavar[1].split(".")]
                     data_valuesA = libsipy.data_wrangler.df_extract(df=self.data[dA[0]], columns=dA[1], rtype="list")
                     data_valuesB = libsipy.data_wrangler.df_extract(df=self.data[dB[0]], columns=dB[1], rtype="list")
-                retR = libsipy.base.correlateKendall(data_valuesA, data_valuesB)
+                retR = self._store_structured(libsipy.python_adapters.correlateKendall_structured(data_valuesA, data_valuesB))["stdout"]
         elif operand[0].lower() in ["bicor"]:
             if data_type in ["list", "series", "tuple", "vector"]:
                 if "data" not in kwargs:
@@ -1316,7 +1316,7 @@ class SiPy_Shell(object):
         #         retR = libsipy.base.correlate1cv(data_valuesA, data_valuesB)
         else: 
             retR = "Unknown sub-operation: %s" % operand[0].lower()
-        print(retR.to_string())
+        print(retR.to_string() if hasattr(retR, "to_string") else retR)
         return retR
     
     def do_describe(self, operand, kwargs):
@@ -1708,8 +1708,7 @@ class SiPy_Shell(object):
             let df be dataframe yN:yN yB:yB yC:yC x1:x1 x2:x2 x3:x3 x4:x4 x5:x5
             jregress lasso data=df y=yN x=x1,x2,x3,x4,x5
             """
-            retR = libsipy.julia_wrap.regression(df, dependent_variable, independent_variables, "lasso", self.environment["julia_exe"])
-            retR = "\n".join(retR)
+            retR = self._structured_lines(libsipy.julia_wrap.regression_structured(df, dependent_variable, independent_variables, "lasso", self.environment["julia_exe"]))
         elif operand[0].lower() in ["lm", "linear", "lin"]:
             """
             jregress {lm|linear|lin} data=<dataframe> y=<dependent variable> x=<independent variable 1>,<independent variable 2>, ..., <independent variable n>
@@ -1726,8 +1725,7 @@ class SiPy_Shell(object):
             let df be dataframe yN:yN yB:yB yC:yC x1:x1 x2:x2 x3:x3 x4:x4 x5:x5
             jregress lm data=df y=yN x=x1,x2,x3,x4,x5
             """
-            retR = libsipy.julia_wrap.regression(df, dependent_variable, independent_variables, "lm", self.environment["julia_exe"])
-            retR = "\n".join(retR)
+            retR = self._structured_lines(libsipy.julia_wrap.regression_structured(df, dependent_variable, independent_variables, "lm", self.environment["julia_exe"]))
         else: 
             retR = "Unknown sub-operation: %s" % operand[0].lower()
         print(retR)
@@ -1937,6 +1935,21 @@ class SiPy_Shell(object):
         # the original float. NaN is the degenerate case produced by
         # these handlers; preserve its legacy spelling.
         return "nan" if value is None else value
+
+
+    def _structured_lines(self, envelope):
+        """Store envelope; return legacy joined-stdout string.
+
+        Error/partial envelopes raise so interpret() preserves its
+        CommandExecutionError behaviour, as legacy wrappers raised.
+        """
+        self._store_structured(envelope)
+        if envelope.get("status") != "ok":
+            raise RuntimeError(
+                envelope.get("error") or envelope.get("stderr")
+                or "structured execution failed")
+        return "\n".join(
+            (envelope.get("stdout") or "").strip().splitlines())
 
 
     def do_mean(self, operand, kwargs):
@@ -2801,7 +2814,7 @@ class SiPy_Shell(object):
             retR = libsipy.base.regressionLogistic(X, y)
         else: 
             retR = "Unknown sub-operation: %s" % operand[0].lower()
-        print(retR.to_string())
+        print(retR.to_string() if hasattr(retR, "to_string") else retR)
         return retR
 
     def do_R_x(self, operand, kwargs):
@@ -2825,8 +2838,7 @@ class SiPy_Shell(object):
             Example: 
             
             """
-            retR = libsipy.r_wrap.regression(df, dependent_variable, independent_variables, "cloglog_regression", self.environment["rscript_exe"])
-            retR = "\n".join(retR)
+            retR = self._structured_lines(libsipy.r_wrap.regression_structured(df, dependent_variable, independent_variables, "cloglog_regression", self.environment["rscript_exe"]))
         else: 
             retR = "Unknown sub-operation: %s" % operand[0].lower()
         print(retR)
@@ -2894,8 +2906,7 @@ class SiPy_Shell(object):
             ranova ancova data=surdata y=age x=stage covariates=biomarker_baseline posthoc=lsd
             ranova ancova data=surdata y=age x=stage covariates=biomarker_baseline,qol_baseline posthoc=lsd
             """
-            retR = libsipy.r_wrap.anova(df, response, factors, method="ancova", covariates=covariates, posthoc_tests=posthoc_tests, plots=plots, rscript_exe_path=self.environment["rscript_exe"])
-            retR = "\n".join(retR)
+            retR = self._structured_lines(libsipy.r_wrap.anova_structured(df, response, factors, method="ancova", covariates=covariates, posthoc_tests=posthoc_tests, plots=plots, rscript_exe_path=self.environment["rscript_exe"]))
         elif operand[0].lower() == "anova":
             """
             ranova anova data=<dataframe> y=<dependent variable> x=<independent variable 1>,<independent variable 2>, ..., <independent variable n> [posthoc=<posthoc test 1>,<posthoc test 2>, ..., <posthoc test 3>] [plots=<plots 1>, <plots 2>, ..., <plots 3>]
@@ -2917,8 +2928,7 @@ class SiPy_Shell(object):
             ranova anova data=surdata y=age x=stage posthoc=lsd
             ranova anova data=surdata y=age x=stage,sex posthoc=lsd,tukey
             """
-            retR = libsipy.r_wrap.anova(df, response, factors, method="anova", covariates=covariates, posthoc_tests=posthoc_tests, plots=plots, rscript_exe_path=self.environment["rscript_exe"])
-            retR = "\n".join(retR)
+            retR = self._structured_lines(libsipy.r_wrap.anova_structured(df, response, factors, method="anova", covariates=covariates, posthoc_tests=posthoc_tests, plots=plots, rscript_exe_path=self.environment["rscript_exe"]))
         elif operand[0].lower() == "kruskal":
             """
             ranova kruskal data=<dataframe> y=<dependent variable> x=<independent variable 1>,<independent variable 2>, ..., <independent variable n> [posthoc=<posthoc test 1>,<posthoc test 2>, ..., <posthoc test 3>] [plots=<plots 1>, <plots 2>, ..., <plots 3>]
@@ -2940,8 +2950,7 @@ class SiPy_Shell(object):
             ranova kruskal data=surdata y=age x=stage posthoc=lsd
             ranova kruskal data=surdata y=age x=stage,sex posthoc=lsd,tukey
             """
-            retR = libsipy.r_wrap.anova(df, response, factors, method="kruskal", covariates=covariates, posthoc_tests=posthoc_tests, plots=plots, rscript_exe_path=self.environment["rscript_exe"])
-            retR = "\n".join(retR)
+            retR = self._structured_lines(libsipy.r_wrap.anova_structured(df, response, factors, method="kruskal", covariates=covariates, posthoc_tests=posthoc_tests, plots=plots, rscript_exe_path=self.environment["rscript_exe"]))
         elif operand[0].lower() == "manova":
             """
             ranova manova data=<dataframe> y=<dependent variable> x=<independent variable 1>,<independent variable 2>, ..., <independent variable n> [posthoc=<posthoc test 1>,<posthoc test 2>, ..., <posthoc test 3>] [plots=<plots 1>, <plots 2>, ..., <plots 3>]
@@ -3031,8 +3040,7 @@ class SiPy_Shell(object):
             read excel surdata from data/survival_dataset.xlsx data
             ranova welch data=surdata y=age x=stage posthoc=pairwise
             """
-            retR = libsipy.r_wrap.anova(df, response, factors, method="welch", covariates=covariates, posthoc_tests=posthoc_tests, plots=plots, rscript_exe_path=self.environment["rscript_exe"])
-            retR = "\n".join(retR)
+            retR = self._structured_lines(libsipy.r_wrap.anova_structured(df, response, factors, method="welch", covariates=covariates, posthoc_tests=posthoc_tests, plots=plots, rscript_exe_path=self.environment["rscript_exe"]))
         else: 
             retR = "Unknown sub-operation: %s" % operand[0].lower()
         print(retR)
@@ -3081,8 +3089,7 @@ class SiPy_Shell(object):
             let df be dataframe yN:yN yB:yB x1:x1 x2:x2 x3:x3 x4:x4 x5:x5
             rregress cloglog data=df y=yB x=x1,x2,x3,x4,x5
             """
-            retR = libsipy.r_wrap.regression(df, dependent_variable, independent_variables, "cloglog_regression", self.environment["rscript_exe"])
-            retR = "\n".join(retR)
+            retR = self._structured_lines(libsipy.r_wrap.regression_structured(df, dependent_variable, independent_variables, "cloglog_regression", self.environment["rscript_exe"]))
         elif operand[0].lower() in ["decision_tree", "dt"]:
             """
             rregress {decision_tree|dt} data=<dataframe> y=<dependent variable> x=<independent variable 1>,<independent variable 2>, ..., <independent variable n>
@@ -3135,8 +3142,7 @@ class SiPy_Shell(object):
             let df be dataframe yN:yN yB:yB yC:yC x1:x1 x2:x2 x3:x3 x4:x4 x5:x5
             rregress gamma data=df y=yN x=x1,x2,x3,x4,x5
             """
-            retR = libsipy.r_wrap.regression(df, dependent_variable, independent_variables, "gamma_regression", self.environment["rscript_exe"])
-            retR = "\n".join(retR)
+            retR = self._structured_lines(libsipy.r_wrap.regression_structured(df, dependent_variable, independent_variables, "gamma_regression", self.environment["rscript_exe"]))
         elif operand[0].lower() in ["gradient_boosting", "gb"]:
             """
             rregress {gradient_boosting|gb} data=<dataframe> y=<dependent variable> x=<independent variable 1>,<independent variable 2>, ..., <independent variable n>
@@ -3189,8 +3195,7 @@ class SiPy_Shell(object):
             let df be dataframe yN:yN yB:yB yC:yC x1:x1 x2:x2 x3:x3 x4:x4 x5:x5
             rregress inversegaussian data=df y=yN x=x1,x2,x3,x4,x5
             """
-            retR = libsipy.r_wrap.regression(df, dependent_variable, independent_variables, "inverse_gaussian", self.environment["rscript_exe"])
-            retR = "\n".join(retR)
+            retR = self._structured_lines(libsipy.r_wrap.regression_structured(df, dependent_variable, independent_variables, "inverse_gaussian", self.environment["rscript_exe"]))
         elif operand[0].lower() in ["lasso"]:
             """
             rregress lasso data=<dataframe> y=<dependent variable> x=<independent variable 1>,<independent variable 2>, ..., <independent variable n>
@@ -3225,8 +3230,7 @@ class SiPy_Shell(object):
             let df be dataframe yN:yN yB:yB yC:yC x1:x1 x2:x2 x3:x3 x4:x4 x5:x5
             rregress lm data=df y=yN x=x1,x2,x3,x4,x5
             """
-            retR = libsipy.r_wrap.regression(df, dependent_variable, independent_variables, "lm", self.environment["rscript_exe"])
-            retR = "\n".join(retR)
+            retR = self._structured_lines(libsipy.r_wrap.regression_structured(df, dependent_variable, independent_variables, "lm", self.environment["rscript_exe"]))
         elif operand[0].lower() in ["multinom"]:
             """
             rregress multinom data=<dataframe> y=<dependent variable> x=<independent variable 1>,<independent variable 2>, ..., <independent variable n>
@@ -3279,8 +3283,7 @@ class SiPy_Shell(object):
             let df be dataframe yN:yN yB:yB yC:yC x1:x1 x2:x2 x3:x3 x4:x4 x5:x5
             rregress poisson data=df y=yB x=x1,x2,x3,x4,x5
             """
-            retR = libsipy.r_wrap.regression(df, dependent_variable, independent_variables, "poisson", self.environment["rscript_exe"])
-            retR = "\n".join(retR)
+            retR = self._structured_lines(libsipy.r_wrap.regression_structured(df, dependent_variable, independent_variables, "poisson", self.environment["rscript_exe"]))
         elif operand[0].lower() in ["polr"]:
             """
             rregress polr data=<dataframe> y=<dependent variable> x=<independent variable 1>,<independent variable 2>, ..., <independent variable n>
@@ -3315,8 +3318,7 @@ class SiPy_Shell(object):
             let df be dataframe yN:yN yB:yB yC:yC x1:x1 x2:x2 x3:x3 x4:x4 x5:x5
             rregress probit data=df y=yB x=x1,x2,x3,x4,x5
             """
-            retR = libsipy.r_wrap.regression(df, dependent_variable, independent_variables, "probit_regression", self.environment["rscript_exe"])
-            retR = "\n".join(retR)
+            retR = self._structured_lines(libsipy.r_wrap.regression_structured(df, dependent_variable, independent_variables, "probit_regression", self.environment["rscript_exe"]))
         elif operand[0].lower() in ["quasibinom", "qbinom", "qb"]:
             """
             rregress {quasibinom|qbinom|qb} data=<dataframe> y=<dependent variable> x=<independent variable 1>,<independent variable 2>, ..., <independent variable n>
@@ -3333,8 +3335,7 @@ class SiPy_Shell(object):
             let df be dataframe yN:yN yB:yB yC:yC x1:x1 x2:x2 x3:x3 x4:x4 x5:x5
             rregress quasibinom data=df y=yB x=x1,x2,x3,x4,x5
             """
-            retR = libsipy.r_wrap.regression(df, dependent_variable, independent_variables, "quasi_binomial", self.environment["rscript_exe"])
-            retR = "\n".join(retR)
+            retR = self._structured_lines(libsipy.r_wrap.regression_structured(df, dependent_variable, independent_variables, "quasi_binomial", self.environment["rscript_exe"]))
         elif operand[0].lower() in ["quasipoisson", "qpoisson", "qp"]:
             """
             rregress {quasipoisson|qpoisson|qp} data=<dataframe> y=<dependent variable> x=<independent variable 1>,<independent variable 2>, ..., <independent variable n>
@@ -3351,8 +3352,7 @@ class SiPy_Shell(object):
             let df be dataframe yN:yN yB:yB yC:yC x1:x1 x2:x2 x3:x3 x4:x4 x5:x5
             rregress quasipoisson data=df y=yN x=x1,x2,x3,x4,x5
             """
-            retR = libsipy.r_wrap.regression(df, dependent_variable, independent_variables, "quasi_poisson", self.environment["rscript_exe"])
-            retR = "\n".join(retR)
+            retR = self._structured_lines(libsipy.r_wrap.regression_structured(df, dependent_variable, independent_variables, "quasi_poisson", self.environment["rscript_exe"]))
         elif operand[0].lower() in ["randomforest", "rf"]:
             """
             rregress {randomforest|rf} data=<dataframe> y=<dependent variable> x=<independent variable 1>,<independent variable 2>, ..., <independent variable n>
@@ -3423,8 +3423,7 @@ class SiPy_Shell(object):
             let df be dataframe yN:yN yB:yB yC:yC x1:x1 x2:x2 x3:x3 x4:x4 x5:x5
             rregress tweedie data=df y=yN x=x1,x2,x3,x4,x5
             """
-            retR = libsipy.r_wrap.regression(df, dependent_variable, independent_variables, "tweedie_regression", self.environment["rscript_exe"])
-            retR = "\n".join(retR)
+            retR = self._structured_lines(libsipy.r_wrap.regression_structured(df, dependent_variable, independent_variables, "tweedie_regression", self.environment["rscript_exe"]))
         elif operand[0].lower() in ["zeroinfl"]:
             """
             rregress zeroinfl data=<dataframe> y=<dependent variable> x=<independent variable 1>,<independent variable 2>, ..., <independent variable n>
@@ -3510,7 +3509,7 @@ class SiPy_Shell(object):
             let df be dataframe entry:entry time:time time1:time1 time2:time2 event:event group:group age:age sex:sex
             rsurvival km data=df time=time event=event group=group
             """
-            retR = libsipy.r_wrap.survival_analysis(
+            retR = self._structured_lines(libsipy.r_wrap.survival_analysis_structured(
                 df,
                 time=time,
                 event=event,
@@ -3519,8 +3518,7 @@ class SiPy_Shell(object):
                 group=group,
                 covariates=covariates,
                 rscript_exe_path=self.environment["rscript_exe"]
-            )
-            retR = "\n".join(retR)
+            ))
 
         elif op in ["logrank", "log-rank"]:
             """
@@ -3543,7 +3541,7 @@ class SiPy_Shell(object):
             let df be dataframe entry:entry time:time time1:time1 time2:time2 event:event group:group age:age sex:sex
             rsurvival logrank data=df time=time event=event group=group
             """
-            retR = libsipy.r_wrap.survival_analysis(
+            retR = self._structured_lines(libsipy.r_wrap.survival_analysis_structured(
                 df,
                 time=time,
                 event=event,
@@ -3552,8 +3550,7 @@ class SiPy_Shell(object):
                 group=group,
                 covariates=covariates,
                 rscript_exe_path=self.environment["rscript_exe"]
-            )
-            retR = "\n".join(retR)
+            ))
 
         elif op in ["cox", "coxph"]:
             """
@@ -3576,7 +3573,7 @@ class SiPy_Shell(object):
             let df be dataframe entry:entry time:time time1:time1 time2:time2 event:event group:group age:age sex:sex
             rsurvival cox data=df time=time event=event covariates=age,sex
             """
-            retR = libsipy.r_wrap.survival_analysis(
+            retR = self._structured_lines(libsipy.r_wrap.survival_analysis_structured(
                 df,
                 time=time,
                 event=event,
@@ -3585,8 +3582,7 @@ class SiPy_Shell(object):
                 group=group,  
                 covariates=covariates,
                 rscript_exe_path=self.environment["rscript_exe"]
-            )
-            retR = "\n".join(retR)
+            ))
 
         elif op in ["aft"]:
             """
@@ -3667,7 +3663,7 @@ class SiPy_Shell(object):
             rsurvival ltcox data=df entry=entry time=time event=event covariates=group,age,sex
             """
             
-            retR = libsipy.r_wrap.survival_analysis(
+            retR = self._structured_lines(libsipy.r_wrap.survival_analysis_structured(
                 df,
                 time=time,
                 event=event,
@@ -3676,8 +3672,7 @@ class SiPy_Shell(object):
                 group=group,
                 covariates=covariates,
                 rscript_exe_path=self.environment["rscript_exe"]
-            )
-            retR = "\n".join(retR)
+            ))
 
         elif op in ["expaft", "exponential-aft"]:
             """
@@ -3734,7 +3729,7 @@ class SiPy_Shell(object):
             rsurvival coxint data=df time=time event=event covariates=age,sex, group:age,group:sex
 
             """
-            retR = libsipy.r_wrap.survival_analysis(
+            retR = self._structured_lines(libsipy.r_wrap.survival_analysis_structured(
                 df,
                 time=time,
                 event=event,
@@ -3743,8 +3738,7 @@ class SiPy_Shell(object):
                 group=group,
                 covariates=covariates,
                 rscript_exe_path=self.environment["rscript_exe"]
-            )
-            retR = "\n".join(retR)
+            ))
 
         elif op in ["frailtycox", "frailty-cox"]:
             """
@@ -3767,7 +3761,7 @@ class SiPy_Shell(object):
             let df be dataframe entry:entry time:time time1:time1 time2:time2 event:event group:group age:age sex:sex
             rsurvival frailtycox data=df time=time event=event group=group covariates=age,sex
             """
-            retR = libsipy.r_wrap.survival_analysis(
+            retR = self._structured_lines(libsipy.r_wrap.survival_analysis_structured(
                 df,
                 time=time,
                 event=event,
@@ -3776,8 +3770,7 @@ class SiPy_Shell(object):
                 group=group,  
                 covariates=covariates,
                 rscript_exe_path=self.environment["rscript_exe"]
-            )
-            retR = "\n".join(retR)
+            ))
 
         elif op in ["tdcox", "time-dependent-cox"]:
             """
@@ -3800,7 +3793,7 @@ class SiPy_Shell(object):
             let df be dataframe entry:entry time:time time1:time1 time2:time2 event:event group:group age:age sex:sex
             rsurvival tdcox data=df time=time event=event group=group covariates=age,sex
             """
-            retR = libsipy.r_wrap.survival_analysis(
+            retR = self._structured_lines(libsipy.r_wrap.survival_analysis_structured(
                 df,
                 time=time,
                 event=event,
@@ -3809,8 +3802,7 @@ class SiPy_Shell(object):
                 group=group,
                 covariates=covariates,
                 rscript_exe_path=self.environment["rscript_exe"]
-            )
-            retR = "\n".join(retR)
+            ))
 
         elif op in ["competing", "competing-risks"]:
             """
@@ -4276,7 +4268,7 @@ class SiPy_Shell(object):
                     """
                     data_values = self.data[kwargs["data"]]
                     mu = kwargs["mu"]
-                retR = libsipy.base.tTest1Sample(data_values, mu)
+                retR = self._store_structured(libsipy.python_adapters.tTest1Sample_structured(data_values, mu))["stdout"]
             elif data_type in ["dataframe", "df", "frame", "table"] and operand[2].lower() == "wide":
                 if "data" not in kwargs:
                     """
@@ -4303,7 +4295,7 @@ class SiPy_Shell(object):
                     d = [x.strip() for x in kwargs["data"].split(".")]
                     data_values = libsipy.data_wrangler.df_extract(df=self.data[d[0]], columns=d[1], rtype="list")
                     mu = kwargs["mu"]
-                retR = libsipy.base.tTest1Sample(data_values, mu)
+                retR = self._store_structured(libsipy.python_adapters.tTest1Sample_structured(data_values, mu))["stdout"]
         elif operand[0].lower() in ["2se", "2sample_equal"]:
             if data_type in ["list", "series", "tuple", "vector"]:
                 if "data" not in kwargs:
@@ -4329,7 +4321,7 @@ class SiPy_Shell(object):
                     datavar = [x.strip() for x in kwargs["data"].split(self.environment["separator"])]
                     data_valuesA = self.data[datavar[0]]
                     data_valuesB = self.data[datavar[1]]
-                retR = libsipy.base.tTest2SampleEqual(data_valuesA, data_valuesB)
+                retR = self._store_structured(libsipy.python_adapters.tTest2SampleEqual_structured(data_valuesA, data_valuesB))["stdout"]
             elif data_type in ["dataframe", "df", "frame", "table"] and operand[2].lower() == "wide":
                 if "data" not in kwargs:
                     """
@@ -4358,7 +4350,7 @@ class SiPy_Shell(object):
                     dB = [x.strip() for x in datavar[1].split(".")]
                     data_valuesA = libsipy.data_wrangler.df_extract(df=self.data[dA[0]], columns=dA[1], rtype="list")
                     data_valuesB = libsipy.data_wrangler.df_extract(df=self.data[dB[0]], columns=dB[1], rtype="list")
-                retR = libsipy.base.tTest2SampleEqual(data_valuesA, data_valuesB)
+                retR = self._store_structured(libsipy.python_adapters.tTest2SampleEqual_structured(data_valuesA, data_valuesB))["stdout"]
         elif operand[0].lower() in ["2su", "2sample_unequal"]:
             if data_type in ["list", "series", "tuple", "vector"]:
                 if "data" not in kwargs:
@@ -4384,7 +4376,7 @@ class SiPy_Shell(object):
                     datavar = [x.strip() for x in kwargs["data"].split(self.environment["separator"])]
                     data_valuesA = self.data[datavar[0]]
                     data_valuesB = self.data[datavar[1]]
-                retR = libsipy.base.tTest2SampleUnequal(data_valuesA, data_valuesB)
+                retR = self._store_structured(libsipy.python_adapters.tTest2SampleUnequal_structured(data_valuesA, data_valuesB))["stdout"]
             elif data_type in ["dataframe", "df", "frame", "table"] and operand[2].lower() == "wide":
                 if "data" not in kwargs:
                     """
@@ -4414,7 +4406,7 @@ class SiPy_Shell(object):
                     dB = [x.strip() for x in datavar[1].split(".")]
                     data_valuesA = libsipy.data_wrangler.df_extract(df=self.data[dA[0]], columns=dA[1], rtype="list")
                     data_valuesB = libsipy.data_wrangler.df_extract(df=self.data[dB[0]], columns=dB[1], rtype="list")
-                retR = libsipy.base.tTest2SampleUnequal(data_valuesA, data_valuesB)
+                retR = self._store_structured(libsipy.python_adapters.tTest2SampleUnequal_structured(data_valuesA, data_valuesB))["stdout"]
         elif operand[0].lower() in ["mwu", "mannwhitney"]:
             if data_type in ["list", "series", "tuple", "vector"]:
                 if "data" not in kwargs:
@@ -4495,7 +4487,7 @@ class SiPy_Shell(object):
                     datavar = [x.strip() for x in kwargs["data"].split(self.environment["separator"])]
                     data_valuesA = self.data[datavar[0]]
                     data_valuesB = self.data[datavar[1]]
-                retR = libsipy.base.tTest2SamplePaired(data_valuesA, data_valuesB)
+                retR = self._store_structured(libsipy.python_adapters.tTest2SamplePaired_structured(data_valuesA, data_valuesB))["stdout"]
             elif data_type in ["dataframe", "df", "frame", "table"] and operand[2].lower() == "wide":
                 if "data" not in kwargs:
                     """
@@ -4524,7 +4516,7 @@ class SiPy_Shell(object):
                     dB = [x.strip() for x in datavar[1].split(".")]
                     data_valuesA = libsipy.data_wrangler.df_extract(df=self.data[dA[0]], columns=dA[1], rtype="list")
                     data_valuesB = libsipy.data_wrangler.df_extract(df=self.data[dB[0]], columns=dB[1], rtype="list")
-                retR = libsipy.base.tTest2SamplePaired(data_valuesA, data_valuesB)
+                retR = self._store_structured(libsipy.python_adapters.tTest2SamplePaired_structured(data_valuesA, data_valuesB))["stdout"]
         elif operand[0].lower() in ["tost"]:
             if data_type in ["list", "series", "tuple", "vector"]:
                 if "data" not in kwargs:
@@ -4637,7 +4629,7 @@ class SiPy_Shell(object):
                 retR = libsipy.base.wilcoxon(data_valuesA, data_valuesB)
         else: 
             retR = "Unknown sub-operation: %s" % operand[0].lower()
-        print(retR.to_string())
+        print(retR.to_string() if hasattr(retR, "to_string") else retR)
         return retR
 
     def do_variance(self, operand, kwargs):
