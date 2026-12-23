@@ -946,22 +946,38 @@ def _survival_extract(method):
         sipy_s <- summary(sipy_fit)
         sipy_coef <- sipy_s$coefficients
         sipy_ci <- sipy_s$conf.int
-        sipy_rows <- character(0)
-        if (!is.null(sipy_coef) && nrow(sipy_coef) > 0) {
-          sipy_rows <- vapply(seq_len(nrow(sipy_coef)), function(i) {
-            paste0("[", sipy_json_value(trimws(rownames(sipy_coef)[i])), ",",
-              sipy_json_value(sipy_coef[i, "coef"], "coefficients.coef"), ",",
-              sipy_json_value(sipy_coef[i, "exp(coef)"], "coefficients.exp_coef"), ",",
-              sipy_json_value(sipy_coef[i, "se(coef)"], "coefficients.std_error"), ",",
-              sipy_json_value(sipy_coef[i, "z"], "coefficients.z"), ",",
-              sipy_json_value(sipy_coef[i, "Pr(>|z|)"], "coefficients.p_value"), ",",
-              sipy_json_value(if (is.null(sipy_ci)) NA else sipy_ci[i, "lower .95"], "coefficients.lower"), ",",
-              sipy_json_value(if (is.null(sipy_ci)) NA else sipy_ci[i, "upper .95"], "coefficients.upper"), "]")
-          }, character(1))
+        sipy_col <- function(mat, names) {
+          for (nm in names) if (!is.null(mat) && nm %in% colnames(mat))
+            return(as.numeric(mat[, nm]))
+          rep(NA_real_, if (is.null(mat)) 0 else nrow(mat))
         }
-        sipy_tables <- paste0('[{"name":"coefficients","columns":',
-          '["term","coef","exp_coef","std_error","z","p_value",',
-          '"lower","upper"],"rows":[',
+        sipy_terms <- if (is.null(sipy_coef)) character(0)
+          else trimws(rownames(sipy_coef))
+        sipy_vals <- list(
+          coef=sipy_col(sipy_coef, "coef"),
+          exp_coef=sipy_col(sipy_coef, "exp(coef)"),
+          std_error=sipy_col(sipy_coef, c("se(coef)", "se2")),
+          z=sipy_col(sipy_coef, "z"),
+          p_value=sipy_col(sipy_coef, c("Pr(>|z|)", "p")),
+          chisq=sipy_col(sipy_coef, "Chisq"),
+          df=sipy_col(sipy_coef, "DF"),
+          lower=sipy_col(sipy_ci, "lower .95"),
+          upper=sipy_col(sipy_ci, "upper .95"))
+        sipy_rows <- vapply(seq_along(sipy_terms), function(i) {
+          paste0("[", sipy_json_value(sipy_terms[i]), ",",
+            sipy_json_value(sipy_vals$coef[i], "coefficients.coef"), ",",
+            sipy_json_value(sipy_vals$exp_coef[i], "coefficients.exp_coef"), ",",
+            sipy_json_value(sipy_vals$std_error[i], "coefficients.std_error"), ",",
+            sipy_json_value(sipy_vals$z[i], "coefficients.z"), ",",
+            sipy_json_value(sipy_vals$p_value[i], "coefficients.p_value"), ",",
+            sipy_json_value(sipy_vals$lower[i], "coefficients.lower"), ",",
+            sipy_json_value(sipy_vals$upper[i], "coefficients.upper"), ",",
+            sipy_json_value(sipy_vals$chisq[i], "coefficients.chisq"), ",",
+            sipy_json_value(sipy_vals$df[i], "coefficients.df"), "]")
+        }, character(1))
+        sipy_tables <- paste0('[{\"name\":\"coefficients\",\"columns\":',
+          '[\"term\",\"coef\",\"exp_coef\",\"std_error\",\"z\",\"p_value\",',
+          '\"lower\",\"upper\",\"chisq\",\"df\"],\"rows\":[',
           paste(sipy_rows, collapse=","), "]}]")
         sipy_num <- function(x, field) tryCatch(
           if (is.null(x) || length(x) == 0) "null"

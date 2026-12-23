@@ -698,8 +698,23 @@ def test_survival_structured_missing_r_error_envelope(tmp_path):
     assert envelope["error"]["returncode"] is None
 
 
-@pytest.mark.skipif(utils.find_R_executable() is None,
-                    reason="R not available")
+def _r_survival_available():
+    exe = utils.find_R_executable()
+    if exe is None:
+        return False
+    try:
+        result = subprocess.run(
+            [exe, "--vanilla", "-e",
+             "quit(status = if (requireNamespace('survival', "
+             "quietly=TRUE)) 0 else 1)"],
+            capture_output=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return result.returncode == 0
+
+
+@pytest.mark.skipif(not _r_survival_available(),
+                    reason="R or survival package not available")
 @pytest.mark.parametrize("method", ["kaplan-meier", "log-rank", "cox"])
 def test_survival_structured_real_r(method):
     envelope = r_wrap.survival_analysis_structured(
@@ -719,3 +734,30 @@ def test_survival_structured_real_r(method):
         assert envelope["summary"]["p_value"] is not None
     else:
         assert envelope["tables"][0]["rows"][0][0] == "age"
+
+
+@pytest.mark.skipif(not _r_survival_available(),
+                    reason="R or survival package not available")
+@pytest.mark.parametrize("method,covariates", [
+    ("frailty-cox", ["group", "age"]),
+    ("left-truncated-cox", ["age"]),
+    ("time-dependent-cox", None),
+])
+def test_survival_cox_variants_structured_real_r(method, covariates):
+    df = _survival_df()
+    df["entry"] = [0, 0, 1, 0, 0, 1, 0, 0]
+    envelope = r_wrap.survival_analysis_structured(
+        df, "time", "event", method=method, group="group",
+        covariates=covariates,
+        rscript_exe_path=utils.find_R_executable())
+    assert envelope["status"] == "ok", envelope
+    assert envelope["summary"].get("n") == 8, envelope
+    table = envelope["tables"][0]
+    assert table["name"] == "coefficients"
+    assert table["columns"][:2] == ["term", "coef"]
+    assert table["rows"], envelope
+    assert isinstance(table["rows"][0][1], (int, float))
+    if method == "frailty-cox":
+        # Frailty summary uses Chisq/DF/p, not z/Pr(>|z|).
+        assert table["rows"][0][8] is not None  # chisq
+        assert table["rows"][0][5] is not None  # p_value
