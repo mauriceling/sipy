@@ -181,3 +181,27 @@ def test_write_command_overwrite_protection(shell, tmp_path):
                    {"overwrite": "true"})
     with pytest.raises(ValueError, match="Unknown variable"):
         shell.do_write(["missing", "csv", str(tmp_path / "x.csv")], {})
+
+
+def test_import_option_interactions(tmp_path):
+    headerless = tmp_path / "headerless.csv"
+    headerless.write_text("1,30\n2,40\n", encoding="utf-8")
+    result = data_io.read_data(
+        headerless, header="none", names="id,age", columns="age")
+    assert result["age"].tolist() == [30, 40]
+    with pytest.raises(ValueError, match="cannot be combined"):
+        data_io.read_data(headerless, header=0, names="id,age")
+    with pytest.raises(ValueError, match="not in names"):
+        data_io.read_data(
+            headerless, header="none", names="id,age", columns="nope")
+    headed = tmp_path / "headed.csv"
+    headed.write_text("id,age\n1,30\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="dtype.*unknown"):
+        data_io.read_data(headed, dtype="nope:int")
+    with pytest.raises(ValueError, match="parse_dates.*unknown"):
+        data_io.read_data(headed, parse_dates="nope")
+
+
+def test_unknown_read_format_command(shell, tmp_path):
+    with pytest.raises(ValueError, match="Unsupported import format: parquet"):
+        shell.do_read(["parquet", "x", "from", str(tmp_path / "x.parquet")], {})

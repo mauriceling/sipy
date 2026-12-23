@@ -302,7 +302,7 @@ The eight warnings are classified as expected test behaviour or non-blocking thi
 
 Do not infer authorization for unfinished phases from this status. Wait for the project owner to provide the relevant assignment.
 
-### Phase 1.6: Optional Integration Reliability and Test Coverage. COMPLETE (recommended by P16-06 assessment, awaiting project-owner formal closure).
+### Phase 1.6: Optional Integration Reliability and Test Coverage. COMPLETE and formally closed.
 
 **Objective**
 
@@ -356,7 +356,7 @@ Establish reliable, documented and regression-tested behaviour across SiPy's opt
 - SiPy remains a modular monolithic, single-user desktop application.
 - No multi-user server, distributed architecture, general-purpose execution sandbox, wholesale rewrite or unrelated GUI redesign is authorised by this phase.
 
-Phase 1.6 status: COMPLETE recommended by the P16-06 final assessment; formal closure remains with the project owner.
+Phase 1.6 status: COMPLETE and formally closed by the project owner.
 
 No implementation assignment is authorised merely by establishing this phase. Each assignment requires its own scoped implementation instruction from the project owner.
 
@@ -538,7 +538,11 @@ Test-profile assessment:
 
 Final assessment: P16-01 to P16-05 (including P16-R01, P16-R02, P16-R03, and P16-R04) are implemented, validated, independently reviewed, and accepted. Confirmed integration defects have regression coverage; core tests do not require optional runtimes; optional tests have clear prerequisites and skip behaviour; R, Julia, Jupyter, plotting, and display procedures are documented and reproducible; `.sipy` compatibility is preserved; no blocking defects remain within Phase 1.6 scope. Non-blocking limitations: trusted single-user execution (keyword filter is not a sandbox; plugins are trusted code), timed-out kernel workers cannot be cancelled and block subsequent cells, process-wide stdout/stderr redirection, captured-output truncation after capture, Julia `lasso` label remains an OLS demonstration, and generated Julia code may attempt package installation. Deferred: none required for closure. Not exhaustively certified: statistical/numerical correctness beyond existing tests, security against untrusted code, and multi-user/server deployment (out of scope). Passing tests are not proof of complete statistical, numerical, or security correctness.
 
-Recommendation: **Phase 1.6: COMPLETE**, subject to project-owner formal closure.
+Recommendation: **Phase 1.6: COMPLETE**, formally closed by the project owner.
+
+### Phase 1.7: assessment accepted and formally closed.
+
+P17-01: deferred pending ProjEB reaching a sufficiently stable stage. P17-02 is independent of P17-01 and ProjEB.
 
 #### P17-02: Data import, export and profiling
 

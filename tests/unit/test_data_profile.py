@@ -139,3 +139,55 @@ def test_profile_commands(shell):
         shell.do_profile(["schema", "missing_var"], {})
     with pytest.raises(ValueError, match="no options"):
         shell.do_profile(["schema", "patients"], {"bogus": "1"})
+
+
+def test_unhashable_formatted_output_and_command():
+    frame = pd.DataFrame({"items": [[1], [1], [2]]})
+    text = data_profile.format_profile(data_profile.profile(frame))
+    assert "unsupported (unhashable values)" in text
+    sipy = pytest.importorskip("sipy")
+    instance = sipy.SiPy_Shell.__new__(sipy.SiPy_Shell)
+    instance.data = {"frame": frame}
+    assert "unsupported" in instance.do_profile(["frame"], {})
+    # duplicates command must not crash on unhashable values
+    assert "Duplicated rows" in instance.do_profile(
+        ["duplicates", "frame"], {})
+    # formatted path with explicitly unsupported duplicate metrics
+    report = data_profile.profile(frame)
+    report["duplicates"] = {
+        "subset": ["items"], "keep": "first",
+        "duplicated_rows": None, "rows_in_duplicate_groups": None,
+        "unsupported": "unhashable values"}
+    assert "unsupported (unhashable values)" in \
+        data_profile.format_profile(report)
+
+
+def test_schema_memory_accounting():
+    frame = pd.DataFrame(
+        {"a": [1, 2, 3], "b": ["x", "yy", "zzz"]},
+        index=pd.Index(["row-one", "row-two", "row-three"], name="label"))
+    report = data_profile.schema(frame)
+    expected_columns = [
+        int(frame[name].memory_usage(deep=True, index=False))
+        for name in frame.columns]
+    assert [c["memory_bytes"] for c in report["column_details"]] == \
+        expected_columns
+    assert report["index_memory_bytes"] == int(
+        frame.index.memory_usage(deep=True))
+    assert report["total_memory_bytes"] == int(
+        frame.memory_usage(deep=True).sum())
+    assert report["total_memory_bytes"] == \
+        sum(expected_columns) + report["index_memory_bytes"]
+
+
+def test_unsupported_value_not_stringified():
+    class Token:
+        def __str__(self):
+            return "A"
+        __repr__ = __str__
+    frame = pd.DataFrame({"v": pd.Series([Token(), "A", "A"], dtype=object)})
+    described = data_profile.describe_columns(frame)["columns"][0]
+    values = [item["value"] for item in described["top"]]
+    assert "A" in values
+    assert {"unsupported": True, "type": "Token"} in values
+    json.dumps(data_profile.profile(frame))

@@ -169,6 +169,66 @@ def _require_openpyxl(format):
             % format)
 
 
+def _validate_import_interactions(options):
+    """Validate approved option interactions before reading.
+
+    - header=none with names=: valid headerless import.
+    - header=<int> with names=: rejected; names would silently
+      replace the file header row.
+    - columns= with names=: every selected column must be in names.
+    - dtype=/parse_dates= columns are checked against names/columns
+      here when known, and against the loaded frame afterwards.
+    """
+    names = (_as_list(options["names"], "names")
+             if "names" in options else None)
+    if names is not None and "header" in options:
+        if _header(options["header"]) is not None:
+            raise ValueError(
+                "Options header=<row> and names= cannot be combined; "
+                "use header=none with names= for headerless files")
+    columns = (_as_list(options["columns"], "columns")
+               if "columns" in options else None)
+    if names is not None and columns is not None:
+        unknown = [c for c in columns if c not in names]
+        if unknown:
+            raise ValueError(
+                "Option columns refers to name(s) not in names=: %s"
+                % ", ".join(unknown))
+    known = columns if columns is not None else names
+    if known is not None:
+        if "dtype" in options:
+            unknown = [c for c in _dtype(options["dtype"])
+                       if c not in known]
+            if unknown:
+                raise ValueError(
+                    "Option dtype refers to unknown column(s): %s"
+                    % ", ".join(unknown))
+        if "parse_dates" in options:
+            unknown = [c for c in _as_list(
+                options["parse_dates"], "parse_dates") if c not in known]
+            if unknown:
+                raise ValueError(
+                    "Option parse_dates refers to unknown column(s): %s"
+                    % ", ".join(unknown))
+
+
+def _check_referenced_columns(df, options, source):
+    if "dtype" in options:
+        unknown = [c for c in _dtype(options["dtype"])
+                   if c not in df.columns]
+        if unknown:
+            raise ValueError(
+                "Option dtype refers to unknown column(s) in %s: %s"
+                % (source, ", ".join(unknown)))
+    if "parse_dates" in options:
+        unknown = [c for c in _as_list(
+            options["parse_dates"], "parse_dates") if c not in df.columns]
+        if unknown:
+            raise ValueError(
+                "Option parse_dates refers to unknown column(s) in %s: %s"
+                % (source, ", ".join(unknown)))
+
+
 def _read_kwargs(format, options):
     kwargs = {}
     if "delimiter" in options:
@@ -212,11 +272,19 @@ def read_data(source, format=None, **options):
     """Read a DataFrame from a file (or CSV URL) with validated options."""
     fmt = _resolve_format(source, format, "import")
     _check_options(options, _READ_OPTIONS[fmt], fmt, "import")
+    _validate_import_interactions(options)
     is_url = isinstance(source, str) and "://" in source
     if not is_url and not Path(source).is_file():
         raise FileNotFoundError("Import file not found: %s" % source)
     if fmt in ("csv", "tsv"):
-        df = pd.read_csv(source, **_read_kwargs(fmt, options))
+        try:
+            df = pd.read_csv(source, **_read_kwargs(fmt, options))
+        except ValueError as exc:
+            if "parse_dates" in str(exc):
+                raise ValueError(
+                    "Option parse_dates refers to unknown column(s) "
+                    "in %s" % source) from exc
+            raise
     elif fmt == "xlsx":
         _require_openpyxl(fmt)
         kwargs = _read_kwargs(fmt, options)
@@ -242,6 +310,7 @@ def read_data(source, format=None, **options):
                         "Unknown parse_dates column %r in %s"
                         % (column, source))
                 df[column] = pd.to_datetime(df[column])
+    _check_referenced_columns(df, options, source)
     return _select_columns(df, options, source)
 
 

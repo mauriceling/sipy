@@ -62,7 +62,7 @@ def schema(df):
             "non_null": int(rows - missing),
             "missing": missing,
             "missing_pct": _pct(missing, rows),
-            "memory_bytes": int(series.memory_usage(deep=True)),
+            "memory_bytes": int(series.memory_usage(deep=True, index=False)),
         })
     index_bytes = int(df.index.memory_usage(deep=True))
     return {
@@ -205,7 +205,7 @@ def _primitive(value):
         try:
             return value.isoformat()
         except Exception:
-            return str(value)
+            return {"unsupported": True, "type": type(value).__name__}
     if isinstance(value, str):
         return value
     # numpy scalars and similar
@@ -215,7 +215,7 @@ def _primitive(value):
             return _primitive(item())
         except Exception:
             pass
-    return str(value)
+    return {"unsupported": True, "type": type(value).__name__}
 
 
 def describe_columns(df, top_n=5):
@@ -307,11 +307,17 @@ def format_profile(report):
     lines.append("Missing cells: %d of %d (%.1f%%)" % (
         miss["missing_cells"], miss["total_cells"], miss["missing_pct"]))
     dup = report["duplicates"]
-    lines.append(
-        "Duplicated rows (keep=%s, subset=%s): %d; "
-        "rows in duplicate groups: %d" % (
-            dup["keep"], ",".join(dup["subset"]) or "(none)",
-            dup["duplicated_rows"], dup["rows_in_duplicate_groups"]))
+    if dup.get("unsupported"):
+        lines.append(
+            "Duplicated rows (keep=%s, subset=%s): unsupported (%s)" % (
+                dup["keep"], ",".join(dup["subset"]) or "(none)",
+                dup["unsupported"]))
+    else:
+        lines.append(
+            "Duplicated rows (keep=%s, subset=%s): %d; "
+            "rows in duplicate groups: %d" % (
+                dup["keep"], ",".join(dup["subset"]) or "(none)",
+                dup["duplicated_rows"], dup["rows_in_duplicate_groups"]))
     for column in report["uniqueness"]["columns"]:
         if column.get("unsupported"):
             lines.append("%s: uniqueness unsupported (%s)" % (

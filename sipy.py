@@ -2585,7 +2585,9 @@ class SiPy_Shell(object):
                     format_name.upper(), source, variable_name,
                     len(df), len(df.columns))
         else:
-            retR = "Unknown sub-operation: %s" % format_name
+            raise ValueError(
+                "Unsupported import format: %s (supported: csv, tsv, "
+                "excel, json)" % format_name)
         print(retR)
         return retR
 
@@ -2686,12 +2688,19 @@ class SiPy_Shell(object):
                           str(options["columns"]).split(",") if c.strip()]
             report = libsipy.data_profile.duplicates(
                 df, subset=subset, keep=options.get("keep", "first"))
-            retR = ("Duplicated rows (keep=%s, subset=%s): %d; "
-                    "rows in duplicate groups: %d" % (
-                        report["keep"],
-                        ",".join(report["subset"]) or "(none)",
-                        report["duplicated_rows"],
-                        report["rows_in_duplicate_groups"]))
+            if report.get("unsupported"):
+                retR = ("Duplicated rows (keep=%s, subset=%s): "
+                        "unsupported (%s)" % (
+                            report["keep"],
+                            ",".join(report["subset"]) or "(none)",
+                            report["unsupported"]))
+            else:
+                retR = ("Duplicated rows (keep=%s, subset=%s): %d; "
+                        "rows in duplicate groups: %d" % (
+                            report["keep"],
+                            ",".join(report["subset"]) or "(none)",
+                            report["duplicated_rows"],
+                            report["rows_in_duplicate_groups"]))
         elif action == "describe":
             unknown = set(options) - {"top"}
             if unknown:

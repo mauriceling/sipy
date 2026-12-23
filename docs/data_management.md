@@ -99,3 +99,20 @@ No automatic cleaning/imputation, anomaly detection, validation
 rules engine, schema inference framework, or large-scale/distributed
 profiling. Profiling is in-memory and O(rows). Legacy XLS is
 unsupported and Excel range selection is deferred.
+
+## Option interactions and unsupported values
+
+- `header=none` with `names=` is the supported headerless import.
+- `header=<row>` with `names=` is rejected, since the names would
+  silently replace the file header row.
+- `columns=` with `names=`: every selected column must appear in
+  `names=`.
+- `dtype=` and `parse_dates=` referring to nonexistent columns are
+  rejected explicitly, naming the column.
+
+Unsupported cell values in structured profiling results are
+represented as `{"unsupported": true, "type": "<type name>"}` rather
+than being stringified, so they can never collide with an ordinary
+string value. Duplicate metrics for unhashable columns are `None`
+with an `unsupported` reason, and formatted output states the
+unsupported status explicitly.
