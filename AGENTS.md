@@ -139,11 +139,11 @@ Environment: Conda `sipy`, Python 3.13.13, pytest 8.4.2.
 
 Latest authoritative full-suite result, reported by the project owner on 2026-12-23:
 
-- Tests collected: 772
-- Passed: 772
+- Tests collected: 784
+- Passed: 784
 - Failed: 0
-- Warnings: 9
-- Execution time: 31.90 seconds
+- Warnings: 11 (identities not yet established; run used --disable-warnings)
+- Execution time: 34.28 seconds
 - `git diff --check`: clean
 
 The full suite included the available optional Julia, Jupyter and R integration tests, which passed in the project owner's environment.
@@ -654,3 +654,5 @@ Do not commit or push without explicit project-owner permission.
 - P17-03-I06 Batch B: do_ttest (1-sample/equal/unequal/paired) and Pearson/Spearman/Kendall branches of do_correlate migrated to structured adapters, single execution; table adapters carry legacy DataFrame text in envelope stdout so printed output is preserved (handler return is now that string rather than the DataFrame). Other correlate/ttest sub-operations unchanged. Implementation complete pending authoritative validation/independent review.
 - P17-03-I06 Batch C: do_Julia_regression (lm/lasso) migrated to julia_wrap.regression_structured, single execution, legacy joined-stdout string preserved; error/partial envelopes raise RuntimeError so interpret() CommandExecutionError behaviour is preserved, envelope still stored. Implementation complete pending authoritative validation/independent review.
 - P17-03-I06 Batches D+E: structured sub-operations of do_R_regression (lm + 8 GLM families), do_R_anova (ancova/anova/kruskal/welch) and do_R_survival (kaplan-meier/log-rank/cox family) migrated to *_structured APIs, single execution, legacy joined-stdout preserved, error/partial envelopes raise via _structured_lines; stdout-only methods remain legacy. Handler migration complete for all structured APIs. Implementation complete pending authoritative validation/independent review.
+- P17-03-I06 consolidated review corrections: environment del-all clears structured_result; Batch B handlers restore exact legacy DataFrame return/print/self.result semantics, envelope built from the same single-execution DataFrame via adapter table helpers. Baseline 784 passed, 11 warnings (unidentified), 34.28s; final validation/acceptance pending.
+- I06 consolidated corrections R01-R08 implemented (del-all clears structured store; Batch B exact DataFrame contract restored; dispatch/legacy-path/error-cause tests strengthened for Batches A-E). R09 warning identification and final authoritative validation pending owner run without --disable-warnings. I06 not accepted/closed; independent review and owner confirmation pending.

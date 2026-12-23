@@ -893,7 +893,8 @@ class SiPy_Shell(object):
                     datavar = [x.strip() for x in kwargs["data"].split(self.environment["separator"])]
                     data_valuesA = self.data[datavar[0]]
                     data_valuesB = self.data[datavar[1]]
-                retR = self._store_structured(libsipy.python_adapters.correlatePearson_structured(data_valuesA, data_valuesB))["stdout"]
+                retR = libsipy.base.correlatePearson(data_valuesA, data_valuesB)
+                self._store_structured(libsipy.python_adapters._correlation_envelope("correlatePearson", retR))
             elif data_type in ["dataframe", "df", "frame", "table"] and operand[2].lower() == "wide":
                 if "data" not in kwargs:
                     """
@@ -922,7 +923,8 @@ class SiPy_Shell(object):
                     dB = [x.strip() for x in datavar[1].split(".")]
                     data_valuesA = libsipy.data_wrangler.df_extract(df=self.data[dA[0]], columns=dA[1], rtype="list")
                     data_valuesB = libsipy.data_wrangler.df_extract(df=self.data[dB[0]], columns=dB[1], rtype="list")
-                retR = self._store_structured(libsipy.python_adapters.correlatePearson_structured(data_valuesA, data_valuesB))["stdout"]
+                retR = libsipy.base.correlatePearson(data_valuesA, data_valuesB)
+                self._store_structured(libsipy.python_adapters._correlation_envelope("correlatePearson", retR))
         elif operand[0].lower() in ["spearman"]:
             if data_type in ["list", "series", "tuple", "vector"]:
                 if "data" not in kwargs:
@@ -948,7 +950,8 @@ class SiPy_Shell(object):
                     datavar = [x.strip() for x in kwargs["data"].split(self.environment["separator"])]
                     data_valuesA = self.data[datavar[0]]
                     data_valuesB = self.data[datavar[1]]
-                retR = self._store_structured(libsipy.python_adapters.correlateSpearman_structured(data_valuesA, data_valuesB))["stdout"]
+                retR = libsipy.base.correlateSpearman(data_valuesA, data_valuesB)
+                self._store_structured(libsipy.python_adapters._correlation_envelope("correlateSpearman", retR))
             elif data_type in ["dataframe", "df", "frame", "table"] and operand[2].lower() == "wide":
                 if "data" not in kwargs:
                     """
@@ -977,7 +980,8 @@ class SiPy_Shell(object):
                     dB = [x.strip() for x in datavar[1].split(".")]
                     data_valuesA = libsipy.data_wrangler.df_extract(df=self.data[dA[0]], columns=dA[1], rtype="list")
                     data_valuesB = libsipy.data_wrangler.df_extract(df=self.data[dB[0]], columns=dB[1], rtype="list")
-                retR = self._store_structured(libsipy.python_adapters.correlateSpearman_structured(data_valuesA, data_valuesB))["stdout"]
+                retR = libsipy.base.correlateSpearman(data_valuesA, data_valuesB)
+                self._store_structured(libsipy.python_adapters._correlation_envelope("correlateSpearman", retR))
         elif operand[0].lower() in ["kendall"]:
             if data_type in ["list", "series", "tuple", "vector"]:
                 if "data" not in kwargs:
@@ -1003,7 +1007,8 @@ class SiPy_Shell(object):
                     datavar = [x.strip() for x in kwargs["data"].split(self.environment["separator"])]
                     data_valuesA = self.data[datavar[0]]
                     data_valuesB = self.data[datavar[1]]
-                retR = self._store_structured(libsipy.python_adapters.correlateKendall_structured(data_valuesA, data_valuesB))["stdout"]
+                retR = libsipy.base.correlateKendall(data_valuesA, data_valuesB)
+                self._store_structured(libsipy.python_adapters._correlation_envelope("correlateKendall", retR))
             elif data_type in ["dataframe", "df", "frame", "table"] and operand[2].lower() == "wide":
                 if "data" not in kwargs:
                     """
@@ -1032,7 +1037,8 @@ class SiPy_Shell(object):
                     dB = [x.strip() for x in datavar[1].split(".")]
                     data_valuesA = libsipy.data_wrangler.df_extract(df=self.data[dA[0]], columns=dA[1], rtype="list")
                     data_valuesB = libsipy.data_wrangler.df_extract(df=self.data[dB[0]], columns=dB[1], rtype="list")
-                retR = self._store_structured(libsipy.python_adapters.correlateKendall_structured(data_valuesA, data_valuesB))["stdout"]
+                retR = libsipy.base.correlateKendall(data_valuesA, data_valuesB)
+                self._store_structured(libsipy.python_adapters._correlation_envelope("correlateKendall", retR))
         elif operand[0].lower() in ["bicor"]:
             if data_type in ["list", "series", "tuple", "vector"]:
                 if "data" not in kwargs:
@@ -1453,6 +1459,7 @@ class SiPy_Shell(object):
             self.count = 0
             self.history = {}
             self.data = {}
+            self.structured_result = {}
             self.result = {}
             retR = "Environment cleared"
         elif operand[0].lower() == "del-data":
@@ -4268,7 +4275,8 @@ class SiPy_Shell(object):
                     """
                     data_values = self.data[kwargs["data"]]
                     mu = kwargs["mu"]
-                retR = self._store_structured(libsipy.python_adapters.tTest1Sample_structured(data_values, mu))["stdout"]
+                retR = libsipy.base.tTest1Sample(data_values, mu)
+                self._store_structured(libsipy.python_adapters._table_envelope("tTest1Sample", "ttest", retR))
             elif data_type in ["dataframe", "df", "frame", "table"] and operand[2].lower() == "wide":
                 if "data" not in kwargs:
                     """
@@ -4295,7 +4303,8 @@ class SiPy_Shell(object):
                     d = [x.strip() for x in kwargs["data"].split(".")]
                     data_values = libsipy.data_wrangler.df_extract(df=self.data[d[0]], columns=d[1], rtype="list")
                     mu = kwargs["mu"]
-                retR = self._store_structured(libsipy.python_adapters.tTest1Sample_structured(data_values, mu))["stdout"]
+                retR = libsipy.base.tTest1Sample(data_values, mu)
+                self._store_structured(libsipy.python_adapters._table_envelope("tTest1Sample", "ttest", retR))
         elif operand[0].lower() in ["2se", "2sample_equal"]:
             if data_type in ["list", "series", "tuple", "vector"]:
                 if "data" not in kwargs:
@@ -4321,7 +4330,8 @@ class SiPy_Shell(object):
                     datavar = [x.strip() for x in kwargs["data"].split(self.environment["separator"])]
                     data_valuesA = self.data[datavar[0]]
                     data_valuesB = self.data[datavar[1]]
-                retR = self._store_structured(libsipy.python_adapters.tTest2SampleEqual_structured(data_valuesA, data_valuesB))["stdout"]
+                retR = libsipy.base.tTest2SampleEqual(data_valuesA, data_valuesB)
+                self._store_structured(libsipy.python_adapters._table_envelope("tTest2SampleEqual", "ttest", retR))
             elif data_type in ["dataframe", "df", "frame", "table"] and operand[2].lower() == "wide":
                 if "data" not in kwargs:
                     """
@@ -4350,7 +4360,8 @@ class SiPy_Shell(object):
                     dB = [x.strip() for x in datavar[1].split(".")]
                     data_valuesA = libsipy.data_wrangler.df_extract(df=self.data[dA[0]], columns=dA[1], rtype="list")
                     data_valuesB = libsipy.data_wrangler.df_extract(df=self.data[dB[0]], columns=dB[1], rtype="list")
-                retR = self._store_structured(libsipy.python_adapters.tTest2SampleEqual_structured(data_valuesA, data_valuesB))["stdout"]
+                retR = libsipy.base.tTest2SampleEqual(data_valuesA, data_valuesB)
+                self._store_structured(libsipy.python_adapters._table_envelope("tTest2SampleEqual", "ttest", retR))
         elif operand[0].lower() in ["2su", "2sample_unequal"]:
             if data_type in ["list", "series", "tuple", "vector"]:
                 if "data" not in kwargs:
@@ -4376,7 +4387,8 @@ class SiPy_Shell(object):
                     datavar = [x.strip() for x in kwargs["data"].split(self.environment["separator"])]
                     data_valuesA = self.data[datavar[0]]
                     data_valuesB = self.data[datavar[1]]
-                retR = self._store_structured(libsipy.python_adapters.tTest2SampleUnequal_structured(data_valuesA, data_valuesB))["stdout"]
+                retR = libsipy.base.tTest2SampleUnequal(data_valuesA, data_valuesB)
+                self._store_structured(libsipy.python_adapters._table_envelope("tTest2SampleUnequal", "ttest", retR))
             elif data_type in ["dataframe", "df", "frame", "table"] and operand[2].lower() == "wide":
                 if "data" not in kwargs:
                     """
@@ -4406,7 +4418,8 @@ class SiPy_Shell(object):
                     dB = [x.strip() for x in datavar[1].split(".")]
                     data_valuesA = libsipy.data_wrangler.df_extract(df=self.data[dA[0]], columns=dA[1], rtype="list")
                     data_valuesB = libsipy.data_wrangler.df_extract(df=self.data[dB[0]], columns=dB[1], rtype="list")
-                retR = self._store_structured(libsipy.python_adapters.tTest2SampleUnequal_structured(data_valuesA, data_valuesB))["stdout"]
+                retR = libsipy.base.tTest2SampleUnequal(data_valuesA, data_valuesB)
+                self._store_structured(libsipy.python_adapters._table_envelope("tTest2SampleUnequal", "ttest", retR))
         elif operand[0].lower() in ["mwu", "mannwhitney"]:
             if data_type in ["list", "series", "tuple", "vector"]:
                 if "data" not in kwargs:
@@ -4487,7 +4500,8 @@ class SiPy_Shell(object):
                     datavar = [x.strip() for x in kwargs["data"].split(self.environment["separator"])]
                     data_valuesA = self.data[datavar[0]]
                     data_valuesB = self.data[datavar[1]]
-                retR = self._store_structured(libsipy.python_adapters.tTest2SamplePaired_structured(data_valuesA, data_valuesB))["stdout"]
+                retR = libsipy.base.tTest2SamplePaired(data_valuesA, data_valuesB)
+                self._store_structured(libsipy.python_adapters._table_envelope("tTest2SamplePaired", "ttest", retR))
             elif data_type in ["dataframe", "df", "frame", "table"] and operand[2].lower() == "wide":
                 if "data" not in kwargs:
                     """
@@ -4516,7 +4530,8 @@ class SiPy_Shell(object):
                     dB = [x.strip() for x in datavar[1].split(".")]
                     data_valuesA = libsipy.data_wrangler.df_extract(df=self.data[dA[0]], columns=dA[1], rtype="list")
                     data_valuesB = libsipy.data_wrangler.df_extract(df=self.data[dB[0]], columns=dB[1], rtype="list")
-                retR = self._store_structured(libsipy.python_adapters.tTest2SamplePaired_structured(data_valuesA, data_valuesB))["stdout"]
+                retR = libsipy.base.tTest2SamplePaired(data_valuesA, data_valuesB)
+                self._store_structured(libsipy.python_adapters._table_envelope("tTest2SamplePaired", "ttest", retR))
         elif operand[0].lower() in ["tost"]:
             if data_type in ["list", "series", "tuple", "vector"]:
                 if "data" not in kwargs:

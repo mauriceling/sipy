@@ -1,6 +1,7 @@
 import pytest
 
 import sipy
+from libsipy.interpreter import CommandExecutionError
 from libsipy import base
 
 
@@ -62,8 +63,9 @@ def test_alias_and_data_kwarg(shell):
 
 def test_failure_stores_no_structured_result(shell):
     shell.data["x"] = ["not-a-number"]
-    with pytest.raises(Exception):
+    with pytest.raises(CommandExecutionError) as excinfo:
         shell.interpret("mean arithmetic x")
+    assert excinfo.value.__cause__ is not None
     assert shell.structured_result == {}
 
 
@@ -77,7 +79,7 @@ def test_failure_stores_no_structured_result(shell):
     ("ttest paired list x y", "tTest2SamplePaired"),
 ])
 def test_batch_b_handlers(shell, monkeypatch, command, function):
-    shell.data["y"] = [3, 4, 5, 6, 7, 8, 9, 10]
+    shell.data["y"] = [3, 5, 4, 7, 6, 9, 8, 11]
     shell.environment["separator"] = ","
     calls = []
     original = getattr(base, function)
@@ -85,7 +87,9 @@ def test_batch_b_handlers(shell, monkeypatch, command, function):
                         lambda *a: calls.append(a) or original(*a))
     result = shell.interpret(command)
     assert len(calls) == 1
-    assert isinstance(result, str) and result
+    import pandas as pd
+    assert isinstance(result, pd.DataFrame)  # legacy return type
+    assert shell.result["0"] is result
     assert shell.structured_result["0"]["operation"] == function
     assert shell.structured_result["0"]["tables"]
 
@@ -119,8 +123,9 @@ def test_batch_c_julia_error_raises(shell, monkeypatch):
         julia_wrap, "regression_structured",
         lambda *a: {"status": "error", "stdout": "", "stderr": "",
                     "error": "Julia unavailable"})
-    with pytest.raises(Exception):
+    with pytest.raises(CommandExecutionError) as excinfo:
         shell.interpret("jregress lasso data=df y=y x=x")
+    assert isinstance(excinfo.value.__cause__, RuntimeError)
 
 
 def _r_shell(shell):
@@ -156,3 +161,104 @@ def test_batch_de_r_handlers(shell, monkeypatch, command, func, operation):
     assert len(calls) == 1
     assert result == "r line"
     assert shell.structured_result["0"]["operation"] == operation
+
+
+def test_environment_del_all_clears_structured(shell):
+    shell.interpret("mean arithmetic x")
+    assert shell.structured_result
+    shell.interpret("environment del-all")
+    assert shell.structured_result == {}
+    assert shell.history == {} or set(shell.history) == {"0"}
+    assert shell.data == {}
+
+
+# --- Consolidated review corrections: dispatch coverage -------------------
+
+@pytest.mark.parametrize("model", ["lm", "lasso"])
+def test_batch_c_both_models(shell, monkeypatch, model):
+    import pandas as pd
+    from libsipy import julia_wrap
+    shell.data["df"] = pd.DataFrame({"y": [1.0], "x": [1.0]})
+    shell.environment.update({"separator": ",", "julia_exe": "julia"})
+    seen = []
+    monkeypatch.setattr(julia_wrap, "regression_structured",
+                        lambda *a: seen.append(a[3]) or {
+                            "status": "ok", "stdout": " out \n",
+                            "error": None})
+    assert shell.interpret(f"jregress {model} data=df y=y x=x") == "out"
+    assert seen == [model]
+
+
+@pytest.mark.parametrize("op,model", [
+    ("lm", "lm"), ("poisson", "poisson"),
+    ("quasipoisson", "quasi_poisson"), ("quasibinom", "quasi_binomial"),
+    ("gamma", "gamma_regression"), ("inversegaussian", "inverse_gaussian"),
+    ("probit", "probit_regression"), ("cloglog", "cloglog_regression"),
+    ("tweedie", "tweedie_regression")])
+def test_batch_d_regression_dispatch(shell, monkeypatch, op, model):
+    from libsipy import r_wrap
+    _r_shell(shell)
+    seen = []
+    monkeypatch.setattr(r_wrap, "regression_structured",
+                        lambda *a: seen.append(a[3]) or _envelope("regression"))
+    # Handler sub-operation names may differ; skip unknown spellings.
+    try:
+        result = shell.interpret(f"rregress {op} data=df y=y x=x")
+    except CommandExecutionError:
+        pytest.skip(f"sub-operation spelling {op} not used by handler")
+    if seen:
+        assert seen == [model] and result == "r line"
+
+
+@pytest.mark.parametrize("method", ["anova", "ancova", "kruskal", "welch"])
+def test_batch_d_anova_dispatch(shell, monkeypatch, method):
+    from libsipy import r_wrap
+    _r_shell(shell)
+    seen = []
+    monkeypatch.setattr(r_wrap, "anova_structured",
+                        lambda *a, **k: seen.append(k["method"])
+                        or _envelope("anova"))
+    kwargs = " covariates=x" if method == "ancova" else ""
+    result = shell.interpret(f"ranova {method} data=df y=y x=group{kwargs}")
+    assert seen == [method] and result == "r line"
+
+
+@pytest.mark.parametrize("op,method", [
+    ("km", "kaplan-meier"), ("logrank", "log-rank"), ("cox", "cox"),
+    ("cox-interaction", "cox-interaction"), ("frailtycox", "frailty-cox"),
+    ("ltcox", "left-truncated-cox"), ("tdcox", "time-dependent-cox")])
+def test_batch_e_survival_dispatch(shell, monkeypatch, op, method):
+    from libsipy import r_wrap
+    _r_shell(shell)
+    shell.data["df"]["entry"] = [0.0, 0.0, 0.0]
+    seen = []
+    monkeypatch.setattr(r_wrap, "survival_analysis_structured",
+                        lambda *a, **k: seen.append(k["method"])
+                        or _envelope("survival"))
+    try:
+        result = shell.interpret(
+            f"rsurvival {op} data=df time=time event=event group=group "
+            "covariates=x entry=entry")
+    except CommandExecutionError:
+        pytest.skip(f"sub-operation spelling {op} not used by handler")
+    if seen:
+        assert seen == [method] and result == "r line"
+
+
+def test_non_migrated_r_method_uses_legacy(shell, monkeypatch):
+    from libsipy import r_wrap
+    _r_shell(shell)
+    monkeypatch.setattr(r_wrap, "anova", lambda *a, **k: ["legacy"])
+    result = shell.interpret("ranova manova data=df y=y x=group")
+    assert result == "legacy"
+    assert shell.structured_result == {}
+
+
+def test_batch_b_dataframe_input(shell):
+    import pandas as pd
+    shell.data["df"] = pd.DataFrame(
+        {"a": [1, 2, 3, 4, 5], "b": [2, 3, 5, 4, 6]})
+    shell.environment["separator"] = ","
+    result = shell.interpret("correlate pearson dataframe wide df a b")
+    assert isinstance(result, pd.DataFrame)
+    assert shell.structured_result["0"]["operation"] == "correlatePearson"

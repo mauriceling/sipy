@@ -52,7 +52,7 @@ def _table_envelope(name, table_name, df, summary=None):
     table = results.table_from_dataframe(table_name, _expand_ci(df))
     return results.make_envelope(
         "python", name, summary=summary or {}, tables=[table],
-        stdout=df.to_string(), metadata={"function": name})
+        metadata={"function": name})
 
 
 def _correlation_envelope(name, df):
