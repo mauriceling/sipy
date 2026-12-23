@@ -235,3 +235,25 @@ def test_deterministic_warning_ordering():
     assert warnings[2:] == sorted(warnings[2:])
     assert first["summary"]["b"] is None
     assert first["summary"]["a"]["z"] is None
+
+
+def test_dataframe_conversion_warnings_preserved():
+    df = pd.DataFrame({"b": [math.inf], "a": [math.nan],
+                       "c": [-math.inf], "d": [1.5], "e": [None]})
+    table = results.table_from_dataframe("t", df)
+    assert table["rows"] == [[None, None, None, 1.5, None]]
+    assert table["warnings"] == sorted(table["warnings"])
+    assert len(table["warnings"]) == 3
+    envelope = results.make_envelope(
+        "python", "op", tables=[table],
+        metadata={"warnings": ["caller second", "caller first"]})
+    warnings = envelope["metadata"]["warnings"]
+    assert warnings[:2] == ["caller second", "caller first"]
+    assert warnings[2:] == table["warnings"]
+    assert "warnings" not in envelope["tables"][0]
+    again = results.validate_envelope(envelope)
+    assert again["metadata"]["warnings"] == warnings
+    clean = results.table_from_dataframe(
+        "t", pd.DataFrame({"a": pd.Series([1.0, None], dtype=object)}))
+    assert "warnings" not in clean
+    assert clean["rows"] == [[1.0], [None]]

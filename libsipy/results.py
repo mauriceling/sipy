@@ -144,7 +144,13 @@ def _validate_table(table, index, warnings):
             raise ValueError(
                 "%s: dictionary keys must be strings, got %s"
                 % (path, type(key).__name__))
-        if key not in result:
+        if key == "warnings":
+            if not isinstance(value, list) or not all(
+                    isinstance(item, str) for item in value):
+                raise ValueError(
+                    "%s.warnings must be a list of strings" % path)
+            warnings.extend(value)
+        elif key not in result:
             result[key] = _convert(value, warnings, "%s.%s" % (path, key))
     return result
 
@@ -288,7 +294,10 @@ def table_from_dataframe(name, df):
              for column, value in zip(columns, row)]
             for row in df.itertuples(index=False, name=None)]
     table = {"name": name, "columns": columns, "rows": rows}
-    return _validate_table(table, 0, warnings)
+    validated = _validate_table(table, 0, warnings)
+    if warnings:
+        validated["warnings"] = sorted(warnings)
+    return validated
 
 
 def has_meaningful_content(envelope):
