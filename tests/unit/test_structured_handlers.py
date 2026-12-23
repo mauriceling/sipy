@@ -201,13 +201,10 @@ def test_batch_d_regression_dispatch(shell, monkeypatch, op, model):
     seen = []
     monkeypatch.setattr(r_wrap, "regression_structured",
                         lambda *a: seen.append(a[3]) or _envelope("regression"))
-    # Handler sub-operation names may differ; skip unknown spellings.
-    try:
-        result = shell.interpret(f"rregress {op} data=df y=y x=x")
-    except CommandExecutionError:
-        pytest.skip(f"sub-operation spelling {op} not used by handler")
-    if seen:
-        assert seen == [model] and result == "r line"
+    result = shell.interpret(f"rregress {op} data=df y=y x=x")
+    assert seen == [model]
+    assert result == "r line"
+    assert shell.structured_result["0"]["operation"] == "regression"
 
 
 @pytest.mark.parametrize("method", ["anova", "ancova", "kruskal", "welch"])
@@ -235,14 +232,12 @@ def test_batch_e_survival_dispatch(shell, monkeypatch, op, method):
     monkeypatch.setattr(r_wrap, "survival_analysis_structured",
                         lambda *a, **k: seen.append(k["method"])
                         or _envelope("survival"))
-    try:
-        result = shell.interpret(
-            f"rsurvival {op} data=df time=time event=event group=group "
-            "covariates=x entry=entry")
-    except CommandExecutionError:
-        pytest.skip(f"sub-operation spelling {op} not used by handler")
-    if seen:
-        assert seen == [method] and result == "r line"
+    result = shell.interpret(
+        f"rsurvival {op} data=df time=time event=event group=group "
+        "covariates=x entry=entry")
+    assert seen == [method]
+    assert result == "r line"
+    assert shell.structured_result["0"]["operation"] == "survival"
 
 
 def test_non_migrated_r_method_uses_legacy(shell, monkeypatch):
@@ -262,3 +257,19 @@ def test_batch_b_dataframe_input(shell):
     result = shell.interpret("correlate pearson dataframe wide df a b")
     assert isinstance(result, pd.DataFrame)
     assert shell.structured_result["0"]["operation"] == "correlatePearson"
+
+
+def test_structured_lines_legacy_stdout(shell, monkeypatch, capsys):
+    # Legacy wrappers returned stdout.strip().splitlines(), handlers
+    # joined with "\n" and printed (adding one trailing newline).
+    from libsipy import julia_wrap
+    import pandas as pd
+    shell.data["df"] = pd.DataFrame({"y": [1.0], "x": [1.0]})
+    shell.environment.update({"separator": ",", "julia_exe": "julia"})
+    monkeypatch.setattr(julia_wrap, "regression_structured",
+                        lambda *a: {"status": "ok",
+                                    "stdout": "  first  \n second \n\n",
+                                    "error": None})
+    result = shell.interpret("jregress lm data=df y=y x=x")
+    assert result == "first  \n second"
+    assert capsys.readouterr().out == "first  \n second\n"
