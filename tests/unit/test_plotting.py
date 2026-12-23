@@ -116,6 +116,27 @@ def test_failed_plot_does_not_close_caller_figure(cli, df):
     assert fig.number in plt.get_fignums()
 
 
+def test_show_failure_closes_created_figure(cli, monkeypatch):
+    def boom():
+        raise RuntimeError("display failed")
+
+    monkeypatch.setattr(plot_module.plt, "show", boom)
+    with pytest.raises(RuntimeError, match="display failed"):
+        plot_module.seaborn_histogram([1, 2, 3])
+    assert plt.get_fignums() == []
+
+
+def test_show_failure_preserves_caller_figure(cli, df, monkeypatch):
+    def boom():
+        raise RuntimeError("display failed")
+
+    monkeypatch.setattr(plot_module.plt, "show", boom)
+    fig, ax = plt.subplots()
+    with pytest.raises(RuntimeError, match="display failed"):
+        plot_module.seaborn_scatterplot(df, x="y", y="z", ax=ax)
+    assert fig.number in plt.get_fignums()
+
+
 def test_jupyter_detection_requires_kernel_shell(monkeypatch):
     monkeypatch.delenv("JPY_PARENT_PID", raising=False)
     # Importing ipykernel alone must not mark this process as a kernel.

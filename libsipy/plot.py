@@ -83,7 +83,12 @@ def _seaborn_plot(plot_function, data, kwargs):
         raise
     # Only show in CLI mode (not in Jupyter where kernel handles display)
     if not _is_jupyter_kernel():
-        plt.show()
+        try:
+            plt.show()
+        except Exception:
+            if created:
+                plt.close(fig)
+            raise
     return fig
 
 def seaborn_histogram(data, **kwargs):

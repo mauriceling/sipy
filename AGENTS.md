@@ -423,7 +423,7 @@ Known limitations:
 
 #### P16-03: Julia integration reliability and testing
 
-Status: IMPLEMENTED, AWAITING AUTHORITATIVE VALIDATION AND REVIEW.
+Status: COMPLETE and accepted by the project owner.
 
 Discovery, subprocess, and temporary-file contract:
 
@@ -444,7 +444,7 @@ Tests added:
 Supporting validation:
 
 - Isolated Python 3.12.3 checks passed 20 mocked Julia integration tests; the optional real-Julia test skipped because Julia was unavailable in that environment.
-- Authoritative Python 3.13.13 focused/full-suite validation, optional real-Julia validation where available, `git diff --check`, review, commit, and push remain outstanding. Do not mark P16-03 complete until the project owner accepts the validated implementation.
+- Authoritative validation and independent review were completed and the project owner accepted P16-03 as complete (recorded in P16-R04 housekeeping).
 
 Known limitations:
 
@@ -453,9 +453,9 @@ Known limitations:
 - Generated regression code may attempt Julia package installation for CSV/DataFrames, preserving existing behaviour; this can require network access and modify the user's Julia environment.
 - Cleanup is best-effort: a temporary-directory removal failure is reported as a warning rather than masking the analysis result or original failure.
 
-#### P16-R01: Optional runtime startup compatibility
+#### P16-R02: Optional runtime startup compatibility
 
-Status: IMPLEMENTED, AWAITING AUTHORITATIVE VALIDATION AND INDEPENDENT REVIEW. P16-03 remains awaiting final acceptance until this correction has been independently reviewed and validated.
+Status: COMPLETE and accepted by the project owner. (Renamed from P16-R01 in P16-R04 housekeeping to resolve the duplicate identifier; the R integration review correction retains P16-R01.)
 
 Startup contract:
 
@@ -471,17 +471,17 @@ Tests added:
 Supporting validation and outstanding acceptance:
 
 - Syntax compilation passed, and five stubbed-dependency `SiPy_Shell` initialization cases passed in the isolated supporting environment. The focused pytest file was not executed there because the full SiPy dependency environment was unavailable; no authoritative test pass is claimed.
-- Authoritative Python 3.13.13 focused/full-suite validation, `git diff --check`, independent review, commit, and push remain outstanding.
+- Authoritative validation and independent review were completed and the project owner accepted P16-R02 as complete (recorded in P16-R04 housekeeping).
 
 #### P16-04: Jupyter kernel reliability and testing
 
-Status: IMPLEMENTED, AWAITING AUTHORITATIVE VALIDATION AND INDEPENDENT REVIEW. Do not mark P16-04 complete or accepted until the project owner accepts the validated implementation.
+Status: COMPLETE and accepted by the project owner.
 
 Kernel contracts and corrections:
 
 - Initialization records clear `sipy_shell = None` / `sipy_ready = False` state before any failure point. `SIPY_PY` must name a file; otherwise the existing cwd-ancestor and `~/.sipy` fallbacks are searched. Import failure, shell-construction failure, or a shell without callable `interpret()` leaves the kernel not ready with a useful error. Package version checks tolerate pre-release version strings.
 - Malformed or non-positive `SIPY_MAX_OUTPUT_SIZE` and `SIPY_EXEC_TIMEOUT` values fall back to their defaults (1048576, 30) instead of aborting initialization. `session.set_timeout` likewise rejects non-positive or malformed values without changing the current timeout.
-- Single-execution policy (clarified by P16-R03): at most one SiPy worker may execute at a time, because workers share one `SiPy_Shell` instance and `redirect_stdout`/`redirect_stderr` are process-wide. A cell submitted while a previous worker remains alive is rejected with `SiPyExecutionBusy`; once that worker finishes, another cell may execute. `SIPY_MAX_THREADS` is still accepted and validated for compatibility, but no value enables concurrent SiPy execution: values other than 1 are ignored with a startup warning, and there is no concurrency-limit setting. P16-R03 is implemented awaiting authoritative validation and independent review; do not mark it complete or accepted until the project owner accepts it.
+- Single-execution policy (clarified by P16-R03): at most one SiPy worker may execute at a time, because workers share one `SiPy_Shell` instance and `redirect_stdout`/`redirect_stderr` are process-wide. A cell submitted while a previous worker remains alive is rejected with `SiPyExecutionBusy`; once that worker finishes, another cell may execute. `SIPY_MAX_THREADS` is still accepted and validated for compatibility, but no value enables concurrent SiPy execution: values other than 1 are ignored with a startup warning, and there is no concurrency-limit setting. P16-R03 is COMPLETE and accepted by the project owner.
 - Comment-only and empty cells execute successfully without invoking the shell. Multi-command cells skip blank/comment lines and stop at termination. Worker exceptions return Jupyter error replies including captured stdout/stderr; output truncation is reported in characters; silent cells send no output and close any figures instead of accumulating them. Figures are closed after sending, rendering failure, or send failure.
 - Thread-timeout policy: Python worker threads cannot be safely forcibly terminated, so a timeout does not cancel execution. A timed-out worker remains in active-thread tracking (guarded by a lock, pruned when dead, removed by the worker itself on completion), the timeout reply states the command may still be running, and subsequent cells are rejected with `SiPyExecutionBusy` until it finishes, because workers share one SiPy shell and `redirect_stdout`/`redirect_stderr` are process-wide. Shutdown scheduling failures on one event loop do not prevent scheduling on the other or break the execute reply.
 - The `_is_safe_command` substring blacklist is an optional keyword filter only: it has false positives, can be bypassed, is not a security sandbox, and does not prevent arbitrary code execution. SiPy remains a trusted, single-user desktop environment. Existing enable/disable configuration and blocking behaviour are preserved; messages now state the limitation.
@@ -489,14 +489,15 @@ Kernel contracts and corrections:
 
 Tests added:
 
-- `tests/unit/test_jupyter_kernel.py` (45 tests) covers initialization success/failure and configuration validation, empty/comment-only/multi-command cells, output/error capture, silent execution, truncation, HTML cells, keyword-filter false positives and disable behaviour, session configuration, timeout/busy thread policy, Matplotlib transmission and cleanup, completion, kernel metadata, and shutdown scheduling. It requires no live Jupyter server, GUI, or network.
+- `tests/unit/test_jupyter_kernel.py` covers initialization success/failure and configuration validation, empty/comment-only/multi-command cells, output/error capture, silent execution, truncation, HTML cells, keyword-filter false positives and disable behaviour, session configuration, timeout/busy thread policy, Matplotlib transmission and cleanup, completion, kernel metadata, and shutdown scheduling. It requires no live Jupyter server, GUI, or network.
 - `tests/unit/test_jupyter_kernel_termination.py` now skips clearly when `ipykernel`/`jupyter_client` are unavailable, so core testing does not require Jupyter packages.
 - `tests/optional/test_jupyter_kernel_optional.py` launches a real SiPy kernel through `jupyter_client` with a temporary kernelspec and temporary log file, without reading or modifying any installed kernelspec, and skips clearly when Jupyter dependencies or `sipy.py` are unavailable.
 
 Supporting validation:
 
 - Isolated Python 3.12.3 checks with ipykernel 7.4.0 and jupyter_client 8.10.0 passed 45 kernel unit tests in 2.03s; the optional real-kernel test skipped there because the isolated copy had no `sipy.py`. The termination tests were not run in isolation because they import the full SiPy shell.
-- Authoritative Python 3.13.13 focused validation reported by the project owner: `tests/unit/test_jupyter_kernel.py` plus `tests/unit/test_jupyter_kernel_termination.py` gave 52 passed in 7.10s. The optional real-kernel test initially failed in that environment because the test harness passed a non-existent `kernel_cmd` trait to `KernelManager`, silently launching the default Python kernel; the harness now uses a temporary kernelspec discovered through `JUPYTER_PATH`, verified end-to-end in the isolated supporting environment against a fake SiPy shell (1 passed). Authoritative optional real-kernel rerun, full-suite validation, `git diff --check`, independent review, commit, and push remain outstanding.
+- Authoritative Python 3.13.13 focused validation reported by the project owner: `tests/unit/test_jupyter_kernel.py` plus `tests/unit/test_jupyter_kernel_termination.py` gave 52 passed in 7.10s. The optional real-kernel test initially failed in that environment because the test harness passed a non-existent `kernel_cmd` trait to `KernelManager`, silently launching the default Python kernel; the harness now uses a temporary kernelspec discovered through `JUPYTER_PATH`, verified end-to-end in the isolated supporting environment against a fake SiPy shell (1 passed).
+- Final authoritative validation reported by the project owner: 54 focused tests passed, 622 full-suite tests passed, 8 warnings, and clean `git diff --check`. At that validation `tests/unit/test_jupyter_kernel.py` contained 47 tests (the earlier 45 plus P16-R03's net additions); P16-R04 later added one plotting-to-kernel integration test, bringing the current count to 48. That later test was not part of the 54/622 run. P16-04 and P16-R03 are COMPLETE and accepted.
 
 Known limitations:
 
@@ -519,7 +520,9 @@ Plotting contracts and corrections:
 
 Tests: `tests/unit/test_plotting.py` (27 tests) covers figure/axes creation, argument forwarding, caller-supplied axes, CLI show vs Jupyter no-show, repeated plotting, failure cleanup, Jupyter detection, and `do_plot` paths (histogram list/DataFrame-column, box/scatter/reg aliases, heatmap positional/keyword, type conversion, missing/invalid arguments, error propagation) using Agg and mocked display, with no GUI, Jupyter server, or network.
 
-Supporting validation: isolated Python 3.12.3 run with stubbed SiPy shell dependencies passed 27 tests (1 MatplotlibDeprecationWarning from Seaborn's boxplot `vert` argument). Authoritative Python 3.13.13 focused/full-suite validation, `git diff --check`, independent review, commit, and push remain outstanding.
+Supporting validation: isolated Python 3.12.3 run with stubbed SiPy shell dependencies passed 27 tests (1 MatplotlibDeprecationWarning from Seaborn's boxplot `vert` argument).
+
+Authoritative validation reported by the project owner (Python 3.13.13, Conda `sipy`): 74 focused tests passed, 649 full-suite tests passed, 9 warnings, and clean `git diff --check`. That run predates P16-R04, which added the plotting-to-kernel integration test and `plt.show()` failure-cleanup regression tests; those require their own validation. P16-05 remains awaiting final independent review and project-owner acceptance until the P16-R04 correction is reviewed; do not mark P16-05 complete.
 
 ## General Expectations
 

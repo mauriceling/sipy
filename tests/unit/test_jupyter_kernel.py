@@ -527,3 +527,33 @@ def test_init_old_ipykernel_rejected(fake_sipy_dir, monkeypatch):
                         fake_version)
     with pytest.raises(RuntimeError, match="too old"):
         SiPyKernel()
+
+
+def test_real_plot_figure_transmitted_and_closed_by_kernel(
+        kernel, monkeypatch):
+    """P16-R04: libsipy.plot figure -> kernel display_data image/png."""
+    pytest.importorskip("seaborn")
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from libsipy import plot as plot_module
+
+    plt.close("all")
+    shown = []
+    monkeypatch.setattr(
+        plot_module, "_is_jupyter_kernel", lambda: True)
+    monkeypatch.setattr(
+        plot_module.plt, "show", lambda: shown.append(True))
+
+    fig = plot_module.seaborn_histogram([1, 2, 2, 3, 3, 3], bins=3)
+    assert shown == []
+    assert fig.number in plt.get_fignums()
+
+    kernel._send_matplotlib_figures()
+
+    display = [call for call in kernel.send_response.call_args_list
+               if call.args[1] == "display_data"]
+    assert len(display) == 1
+    content = display[0].args[2]
+    assert content["data"]["image/png"]
+    assert plt.get_fignums() == []
