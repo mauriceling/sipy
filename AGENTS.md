@@ -307,8 +307,6 @@ The eight warnings are classified as expected test behaviour or non-blocking thi
 
 Do not infer authorization for unfinished phases from this status. Wait for the project owner to provide the relevant assignment.
 
-### Phase 1.6: Optional Integration Reliability and Test Coverage. COMPLETE (recommended by P16-06 assessment, awaiting project-owner formal closure).
-
 ### Phase 1.6: Optional Integration Reliability and Test Coverage. COMPLETE and formally closed.
 
 All six assignments, P16-01 through P16-06, have been implemented, validated, independently reviewed, and accepted. The final authoritative full-suite result was 652 passed, 9 warnings, in 18.46 seconds using Python 3.13.13 and pytest 8.4.2. The core profile passed 649 tests, and all three optional integration tests passed. `git diff --check` was clean.
