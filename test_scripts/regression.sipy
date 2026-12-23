@@ -68,9 +68,12 @@ read excel edata from data/random_5_samples.xlsx Sheet1
 let y_1 be list 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
 regress linear y_1 edata
 regress linear y=y_1 x=edata intercept=yes
-let y_2 be list 1,0,1,0,1,0,1,0,1,0,1,0,1,0,1
-regress logistic y_2 edata
-regress logistic y=y_2 x=edata 
+let logit_x be clist -3,-2,-1,0,1,2,3,-3,-2,-1,0,1,2,3,-3,-2,-1,0,1,2,3,-3,-2,-1,0,1,2,3,-3,-2,-1,0,1,2,3,-3,-2,-1,0,1
+let logit_z be clist 0.5,-0.5,1,-1,0.2,-0.2,0,0.5,-0.5,1,-1,0.2,-0.2,0,0.5,-0.5,1,-1,0.2,-0.2,0,0.5,-0.5,1,-1,0.2,-0.2,0,0.5,-0.5,1,-1,0.2,-0.2,0,0.5,-0.5,1,-1,0.2
+let y_2 be dlist 1,0,0,0,1,1,1,1,0,0,0,1,1,1,1,0,0,0,1,1,1,1,0,0,0,1,1,1,1,0,0,0,1,1,1,1,0,0,0,1
+let df_logit be dataframe logit_x:logit_x logit_z:logit_z
+regress logistic y_2 df_logit
+regress logistic y=y_2 x=df_logit
 
 rregress lm data=edata y=SampleA x=SampleB,SampleC
 jregress lm data=edata y=SampleA x=SampleB,SampleC

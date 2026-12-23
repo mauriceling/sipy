@@ -30,10 +30,10 @@ compute_effsize none list data=x1,x2
 compute_effsize none dataframe wide df_B x1 x2
 compute_effsize none dataframe wide data=df_B.x1,df_B.x2
 
-compute_effsize odds-ratio list x1 x2
-compute_effsize odds-ratio list data=x1,x2
-compute_effsize odds-ratio dataframe wide df_B x1 x2
-compute_effsize odds-ratio dataframe wide data=df_B.x1,df_B.x2
+compute_effsize odds-ratio list b1 b2
+compute_effsize odds-ratio list data=b1,b2
+compute_effsize odds-ratio dataframe wide df_binary b1 b2
+compute_effsize odds-ratio dataframe wide data=df_binary.b1,df_binary.b2
 
 compute_effsize r list x1 x2
 compute_effsize r list data=x1,x2

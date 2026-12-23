@@ -20,3 +20,7 @@ let group be slist A,A,A,B,B,B,A,B,B,A
 let age be clist 30,45,38,50,60,41,33,55,48,36
 let sex be slist M,F,M,F,F,M,M,F,M,F
 let df_surv be dataframe entry:entry time:time time1:time1 time2:time2 event:event group:group age:age sex:sex
+
+let b1 be dlist 1, 1, 0, 1, 0, 1, 1, 0, 1, 0
+let b2 be dlist 0, 1, 0, 0, 1, 0, 1, 0, 0, 1
+let df_binary be dataframe b1:b1 b2:b2
