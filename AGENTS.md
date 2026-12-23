@@ -150,7 +150,16 @@ Verification:
 
 Phase 1.3 completion assessment: ACCEPTED.
 
-Phase 1.4: NOT STARTED.
+Phase 1.4: Data Wrangler correctness and API consistency. PARTIALLY COMPLETE.
+
+Assignment 1.4.1 is implemented: `df_extract()` supports list and DataFrame
+return modes with explicit argument validation; `df_pivot()` supports
+multiple pivot and value columns while preserving sequential occurrence
+behaviour and the single-column output structure; cross joins use Pandas'
+native cross join so existing `_cross_key` columns are preserved; and the
+mutation/copying contracts and error behaviour of the Data Wrangler functions
+are documented and regression-tested. Authoritative focused and full-suite
+validation in the Python 3.13.13 development environment remains pending.
 
 Phase 1.5: NOT STARTED.
 
