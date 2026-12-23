@@ -19,9 +19,9 @@ navigational guide, not a complete filesystem inventory.
 - `get-pip.py` is a vendored upstream bootstrap script that can install pip in
   an environment where it is missing; SiPy does not invoke it during normal
   application startup.
-- `plugin_runner_sample.py` is a standalone example of the intended plugin
-  lifecycle. Check its calls against the current `PluginManager` API before
-  using it as executable guidance.
+- `plugin_runner_sample.py` is a standalone example of the current
+  environment-based `PluginManager` construction, dictionary-based plugin
+  execution, and reliable unloading lifecycle.
 - `sipy_CLI.bat` starts the application with the bundled Python runtime.
 - `sipy_jupyter.bat` launches SiPy's JupyterLab mode with the bundled Python
   runtime.
@@ -90,6 +90,9 @@ navigational guide, not a complete filesystem inventory.
   bookkeeping, and interactive error handling.
 - `tests/unit/test_interpreter_parser.py` checks command tokenization and
   parsing, including quoted and keyword arguments.
+- `tests/unit/test_plugin_manager.py` covers plugin discovery, loading,
+  lifecycle ordering, failure cleanup, missing-plugin behaviour, and
+  command-path unloading.
 - `tests/unit/test_workspace.py` covers JSON and INI workspace serialization,
   supported typed values, legacy loading, and failure handling.
 

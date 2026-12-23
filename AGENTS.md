@@ -302,6 +302,95 @@ The eight warnings are classified as expected test behaviour or non-blocking thi
 
 Do not infer authorization for unfinished phases from this status. Wait for the project owner to provide the relevant assignment.
 
+### Phase 1.6: Optional Integration Reliability and Test Coverage. IN PROGRESS.
+
+**Objective**
+
+Establish reliable, documented and regression-tested behaviour across SiPy's optional integrations without making external runtimes mandatory for core Python operation.
+
+**Approved scope and assignment sequence**
+
+1. **P16-01: Plugin lifecycle correctness and testing.**
+   - Validate plugin discovery, loading, duplicate loading, unloading and missing-plugin behaviour.
+   - Validate execution lifecycle ordering and exception handling.
+   - Correct confirmed defects and add focused regression tests.
+
+2. **P16-02: R integration reliability and testing.**
+   - Validate executable discovery, subprocess execution, argument and data transfer, encoding, error reporting and cleanup.
+   - Add tests that do not require a live R installation, supplemented by optional integration tests.
+
+3. **P16-03: Julia integration reliability and testing.**
+   - Validate executable discovery, subprocess execution, argument and data transfer, encoding, error reporting and cleanup.
+   - Add tests that do not require a live Julia installation, supplemented by optional integration tests.
+
+4. **P16-04: Jupyter kernel reliability and testing.**
+   - Validate cell execution, output and error handling, timeouts, termination, session configuration and kernel lifecycle.
+   - Review the command-filtering mechanism and document its limitations. Do not represent it as a security sandbox.
+   - Add mocked tests and optional real-kernel integration tests.
+
+5. **P16-05: Plotting and display integration.**
+   - Validate plotting inputs, figure lifecycle, backend behaviour, non-interactive rendering and Jupyter figure transmission.
+   - Preserve existing plotting command behaviour.
+
+6. **P16-06: Optional integration test profiles and final assessment.**
+   - Establish clearly separated optional integration test profiles.
+   - Ensure core pytest remains independent of optional external runtimes.
+   - Verify optional tests skip clearly when required external runtimes are unavailable.
+   - Conduct a final phase assessment and document outstanding non-blocking limitations.
+
+**Completion criteria**
+
+- Critical integration contracts are documented.
+- Confirmed defects are corrected with regression coverage.
+- Optional integrations have appropriate automated test coverage.
+- Core Python tests remain independent of external runtimes.
+- Existing `.sipy` script compatibility is preserved.
+- Test results, warnings and limitations are accurately documented.
+- The final Phase 1.6 completion assessment is accepted by the project owner.
+
+**Architectural boundaries**
+
+- Python remains mandatory; R and Julia remain optional.
+- Plugins remain trusted local Python extensions.
+- Jupyter remains trusted local execution.
+- SiPy remains a modular monolithic, single-user desktop application.
+- No multi-user server, distributed architecture, general-purpose execution sandbox, wholesale rewrite or unrelated GUI redesign is authorised by this phase.
+
+Phase 1.6 status: IN PROGRESS.
+
+No implementation assignment is authorised merely by establishing this phase. Each assignment requires its own scoped implementation instruction from the project owner.
+
+#### P16-01: Plugin lifecycle correctness and testing
+
+Status: IMPLEMENTED, AWAITING AUTHORITATIVE VALIDATION AND REVIEW.
+
+Lifecycle and error-handling contract:
+
+- Existing `PluginManager` signatures, plugin architecture, synchronous execution model, and `.sipy` plugin command syntax are preserved.
+- Executing a missing plugin, or requesting its purpose or usage, raises `KeyError` after reporting that it failed to load or does not exist.
+- Lifecycle and execution failures propagate as their original exceptions. Successful execution returning `None` therefore remains distinguishable from failure.
+- After successful initialization, finalization is attempted when pre-execution, execution, or post-execution fails. Post-execution is attempted after execution failure, preserving the established lifecycle order.
+- Finalization or post-execution cleanup failures are reported but do not mask an earlier failure. If no earlier failure occurred, the cleanup failure propagates.
+- Partial initialization attempts cleanup and resets initialized state without masking the setup failure. Finalization resets initialized state even when cleanup raises.
+- Plugin command dispatch and the plugin system test unload the plugin in a `finally` block after execution or information retrieval.
+- `plugin_runner_sample.py` uses the current environment-based `PluginManager` constructor and dictionary-based execution interface.
+
+Tests added:
+
+- `tests/unit/test_plugin_manager.py` covers discovery/loading, duplicate loading, invalid modules, constructor failure, unloading, missing-plugin operations, normal and `None` results, failures at every lifecycle stage, cleanup-failure preservation, partial initialization, initialized-state reset, information methods, and reliable command-path unloading.
+
+Supporting validation:
+
+- Isolated Python 3.12.3 checks ran the 26 plugin-manager tests successfully, using minimal stubs only for unrelated `sipy.py` imports in the command-dispatch tests.
+- The updated sample runner was executed successfully against the sample plugin in the isolated copy.
+- Authoritative Python 3.13.13 focused/full-suite validation, `git diff --check`, review, commit, and push remain outstanding. Do not mark P16-01 complete until the project owner accepts the validated implementation.
+
+Known limitations:
+
+- Plugins remain trusted local Python code; this work does not add sandboxing or isolation.
+- Plugin loading still reports invalid modules and constructor failures by printing and leaving the plugin unloaded, preserving the existing loading contract.
+- A plugin that overrides `initialize()` without using `BasePlugin` remains responsible for its own partial-initialization cleanup, although the manager attempts finalization after initialization failure.
+
 ## General Expectations
 
 Prioritise correctness, reliability, maintainability, numerical accuracy, data integrity and backward compatibility.

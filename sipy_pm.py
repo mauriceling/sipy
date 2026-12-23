@@ -62,24 +62,88 @@ class PluginManager:
             print(f"Plugin '{plugin_name}' not found.")
 
     def execute_plugin(self, plugin_name, kwargs):
+        """Execute a loaded plugin through its lifecycle.
+
+        A missing plugin raises ``KeyError``.  Lifecycle and execution
+        failures propagate as their original exceptions, so a successful
+        execution returning ``None`` remains distinguishable from failure.
+        After successful initialization, finalization is attempted even if
+        pre-execution, execution, or post-execution fails.  A finalization
+        failure does not mask an earlier failure.
+        """
         plugin = self.plugins.get(plugin_name)
-        if plugin:
+        if plugin is None:
+            message = f"Plugin '{plugin_name}' failed to load or does not exist."
+            print(message)
+            raise KeyError(message)
+
+        try:
             plugin.initialize()
+        except BaseException:
+            # Clean up any partially initialized state without replacing
+            # the initialization failure with a cleanup failure.
+            try:
+                plugin.finalize()
+            except BaseException as cleanup_error:
+                print(
+                    f"Error finalizing plugin '{plugin_name}' after "
+                    f"initialization failure: {cleanup_error}"
+                )
+            raise
+
+        result = None
+        primary_error = None
+        try:
             plugin.pre_execute()
             kwargs["sipy_directory"] = self.sipy_directory
             kwargs["rscript_exe"] = self.rscript_exe
-            retR = self.execute_safely(plugin_name, plugin, kwargs)
-            plugin.post_execute()
+            try:
+                result = self.execute_safely(plugin_name, plugin, kwargs)
+            except BaseException as execution_error:
+                primary_error = execution_error
+            # Preserve the established lifecycle order: post-execution is
+            # attempted after execution, including after execution failure.
+            try:
+                plugin.post_execute()
+            except BaseException as post_error:
+                if primary_error is None:
+                    primary_error = post_error
+                else:
+                    print(
+                        f"Error in post-execution for plugin "
+                        f"'{plugin_name}': {post_error}"
+                    )
+        except BaseException as lifecycle_error:
+            if primary_error is None:
+                primary_error = lifecycle_error
+
+        try:
             plugin.finalize()
-        else:
-            print(f"Plugin '{plugin_name}' failed to load or does not exist.")
-        return retR
+        except BaseException as finalize_error:
+            if primary_error is None:
+                primary_error = finalize_error
+            else:
+                print(
+                    f"Error finalizing plugin '{plugin_name}': "
+                    f"{finalize_error}"
+                )
+
+        if primary_error is not None:
+            raise primary_error
+        return result
 
     def execute_safely(self, plugin_name, plugin, kwargs):
+        """Execute ``plugin`` and propagate failures after reporting them.
+
+        The historical name and signature are retained, but failures are
+        no longer converted to ``None`` because ``None`` is a legitimate
+        successful plugin result.
+        """
         try:
             return plugin.execute(kwargs)
-        except Exception as e:
+        except BaseException as e:
             print(f"Error executing plugin '{plugin_name}': {e}")
+            raise
 
     def load_plugins_from_directory(self, plugin_dir):
         if not os.path.isdir(plugin_dir):
@@ -89,10 +153,18 @@ class PluginManager:
         for plugin_name in plugin_files:
             self.load_plugin(plugin_dir, plugin_name)
 
-    def get_purpose(self, plugin_name):
+    def _get_loaded_plugin(self, plugin_name):
         plugin = self.plugins.get(plugin_name)
-        return plugin.purpose()
+        if plugin is None:
+            message = f"Plugin '{plugin_name}' failed to load or does not exist."
+            print(message)
+            raise KeyError(message)
+        return plugin
+
+    def get_purpose(self, plugin_name):
+        """Return a loaded plugin's purpose; missing plugins raise KeyError."""
+        return self._get_loaded_plugin(plugin_name).purpose()
 
     def get_usage(self, plugin_name):
-        plugin = self.plugins.get(plugin_name)
-        return plugin.usage()
+        """Return a loaded plugin's usage; missing plugins raise KeyError."""
+        return self._get_loaded_plugin(plugin_name).usage()

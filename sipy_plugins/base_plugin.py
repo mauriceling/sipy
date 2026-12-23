@@ -43,7 +43,18 @@ class BasePlugin:
         Initialize the plugin.
         """
         if not self.is_initialized:
-            self.setup()
+            try:
+                self.setup()
+            except BaseException:
+                # Setup may have partially allocated resources.  Attempt
+                # cleanup, reset state, and preserve the setup failure.
+                try:
+                    self.cleanup()
+                except BaseException:
+                    pass
+                finally:
+                    self.is_initialized = False
+                raise
             self.is_initialized = True
 
     def setup(self):
@@ -78,8 +89,10 @@ class BasePlugin:
         Finalize the plugin.
         """
         if self.is_initialized:
-            self.cleanup()
-            self.is_initialized = False
+            try:
+                self.cleanup()
+            finally:
+                self.is_initialized = False
 
     def cleanup(self):
         """

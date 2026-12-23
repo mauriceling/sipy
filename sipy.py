@@ -2467,21 +2467,24 @@ class SiPy_Shell(object):
 
         @return: String containing results of command execution
         """
-        plugin_name = operand[0] 
+        plugin_name = operand[0]
+        retR = "Unknown plugin operation"
         if len(operand) == 1:
             # pg <plugin name> [keyword argument for the specfic plugin]
             self.sipy_pm.load_plugin(self.environment["plugin_directory"], plugin_name)
-            retR = self.sipy_pm.execute_plugin(plugin_name, kwargs)
-            self.sipy_pm.unload_plugin(plugin_name)
-        elif len(operand) == 2:
-            if operand[1].lower() == "purpose":
-                self.sipy_pm.load_plugin(self.environment["plugin_directory"], plugin_name)
-                retR = self.sipy_pm.get_purpose(plugin_name)
+            try:
+                retR = self.sipy_pm.execute_plugin(plugin_name, kwargs)
+            finally:
                 self.sipy_pm.unload_plugin(plugin_name)
-            elif operand[1].lower() == "usage":
-                self.sipy_pm.load_plugin(self.environment["plugin_directory"], plugin_name)
-                retR = self.sipy_pm.get_usage(plugin_name)
-                self.sipy_pm.unload_plugin(plugin_name) 
+        elif len(operand) == 2 and operand[1].lower() in ["purpose", "usage"]:
+            self.sipy_pm.load_plugin(self.environment["plugin_directory"], plugin_name)
+            try:
+                if operand[1].lower() == "purpose":
+                    retR = self.sipy_pm.get_purpose(plugin_name)
+                else:
+                    retR = self.sipy_pm.get_usage(plugin_name)
+            finally:
+                self.sipy_pm.unload_plugin(plugin_name)
         if isinstance(retR, list):
             for x in retR: print(x)
         elif isinstance(retR, dict):
@@ -3970,8 +3973,10 @@ class SiPy_Shell(object):
             kwargs["name"] = "Alice"
             kwargs["age"] = 30
             self.sipy_pm.load_plugin(self.environment["plugin_directory"], "sample_plugin")
-            retR = self.sipy_pm.execute_plugin("sample_plugin", kwargs)
-            self.sipy_pm.unload_plugin("sample_plugin")  # Unload the plugin
+            try:
+                retR = self.sipy_pm.execute_plugin("sample_plugin", kwargs)
+            finally:
+                self.sipy_pm.unload_plugin("sample_plugin")  # Unload the plugin
             retR = "Plugin system tested"
         else: 
             retR = "Unknown sub-operation: %s" % operand[0].lower()
