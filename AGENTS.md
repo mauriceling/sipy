@@ -106,12 +106,11 @@ Latest full-suite result:
 - Tests collected: 477
 - Passed: 477
 - Failed: 0
-- Warnings: 12
-- Execution time: 6.76 seconds
+- Warnings: 9
 
-The previous verified baseline was 435 passed with 10 warnings. The increase of two warnings is attributed to additional test occurrences of the pre-existing Pandas deprecation for `DataFrame.drop(..., inplace=False)` in `df_remove()`. The deprecated argument has since been removed in the Phase 1.4 closure cleanup; authoritative validation of that cleanup remains pending, so the 477 passed, 12 warnings result above remains the latest verified full-suite result.
+The project owner reported this 477 passed, 9 warnings baseline after the Phase 1.4 closure cleanup. The earlier Assignment 1.4.1 result was 477 passed, 12 warnings in 6.76 seconds; the three-warning reduction followed removal of deprecated `DataFrame.drop(..., inplace=False)` occurrences from `df_remove()`.
 
-The latest verified implementation commit is:
+The latest verified implementation commit before Phase 1.5 is:
 
 `a8a6ddbb16f9bbe36f86209e44b694e5a61d6307`
 
@@ -190,9 +189,36 @@ Phase 1.4 completion assessment: ACCEPTED.
 
 Phase 1.4 disposition: COMPLETE WITH NON-BLOCKING NOTES.
 
-The two additional warnings relative to the 435-test baseline are attributed to additional test occurrences of the pre-existing Pandas deprecation for `DataFrame.drop(..., inplace=False)` in `df_remove()`. The deprecated argument has been removed in the Phase 1.4 closure cleanup, and `sipy.py` now documents comma-separated multi-column merge and pivot arguments. Authoritative validation of the closure cleanup remains pending; until it is validated and committed, `a8a6ddbb16f9bbe36f86209e44b694e5a61d6307` remains the latest verified implementation commit.
+The two additional warnings relative to the 435-test baseline were attributed to additional test occurrences of the pre-existing Pandas deprecation for `DataFrame.drop(..., inplace=False)` in `df_remove()`. The deprecated argument was removed in the Phase 1.4 closure cleanup, and `sipy.py` now documents comma-separated multi-column merge and pivot arguments. The project owner subsequently reported Phase 1.4 complete with a 477 passed, 9 warnings baseline.
 
-Phase 1.5: NOT STARTED.
+Phase 1.5: Statistical Function Validation. IMPLEMENTED, AWAITING AUTHORITATIVE VALIDATION AND REVIEW.
+
+Assignment 1.5.0 assessed all 47 functions in `libsipy/base.py` and reported READY FOR IMPLEMENTATION. The project owner authorised implementation on 2026-12-23.
+
+Phase 1.5 changes include:
+
+- `correlateDistance()` now calculates distance correlation, returns a one-row DataFrame indexed `distance`, and uses reproducible bootstrap seed 42 by default.
+- Student and Welch independent-samples t-tests now always implement their named variance assumptions.
+- Paired tests reject unequal sample lengths instead of silently becoming independent-samples tests.
+- Kruskal-Wallis uses the supplied groups and is exposed as `anova kruskal`.
+- Logistic regression uses statsmodels, now declared in `requirements-runtime.txt`; binary outcome, rank, constant-predictor, and separation checks are explicit.
+- Effect-size `none` returns `None`; `r` is the independent-groups correlation effect size; point-biserial r and eta-square are direct; AUC/CLES are empirical pairwise probabilities; odds ratio requires binary 0/1 samples.
+- TOST accepts an explicit equivalence `bound`, paired design, and Welch correction. Omitting `bound` retains the compatibility default of 1 raw unit with a warning.
+- Bartlett accepts integer groups; Levene centre is selectable; repeated-measures ANOVA can exclude a subject-ID column.
+- Descriptive skewness/kurtosis retain biased population-moment definitions and now document them; sample variance, SD, and SE remain sample statistics.
+- Normality, robust-correlation, circular-correlation, regression, group-test, missing-value, dimensionality, and degenerate-input contracts are validated and documented.
+- `DistributionFit()` no longer requires undeclared `fitter`; it fits a supported SciPy candidate set and returns an AIC-ranked DataFrame.
+- Regression tests cover discriminating Student/Welch cases, distance correlation, effect-size estimands, TOST, Kruskal-Wallis, variance tests, repeated-measures subject exclusion, regression, circular correlations, distribution fitting, and command-label mapping.
+
+Files changed:
+
+- `libsipy/base.py`
+- `sipy.py`
+- `tests/unit/test_descriptive_statistics.py`
+- `requirements-runtime.txt`
+- `AGENTS.md`
+
+Authoritative Python 3.13.13 validation, Colin's review, commit, and push remain outstanding. Do not mark Phase 1.5 complete until the project owner accepts the validated implementation.
 
 Do not infer authorization for unfinished phases from this status. Wait for the project owner to provide the relevant assignment.
 

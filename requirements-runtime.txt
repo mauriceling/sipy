@@ -6,3 +6,4 @@ pingouin
 mpmath
 matplotlib
 seaborn
+statsmodels

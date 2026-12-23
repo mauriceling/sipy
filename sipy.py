@@ -184,11 +184,13 @@ class SiPy_Shell(object):
             anova 1way {dataframe|df|frame|table} wide <variable name>
             anova 1way {dataframe|df|frame|table} wide data=<variable name>
 
-            anova rm {dataframe|df|frame|table} wide <variable name>
-            anova rm {dataframe|df|frame|table} wide data=<variable name>
+            anova rm {dataframe|df|frame|table} wide <variable name> [subject=<subject ID column>]
+            anova rm {dataframe|df|frame|table} wide data=<variable name> [subject=<subject ID column>]
 
-            #anova kruskal {list|series|tuple|vector} <variable name 1> <variable name 2> ... <variable name N>
-            #anova kruskal {dataframe|df|frame|table} wide <variable name>
+            anova kruskal {list|series|tuple|vector} <variable name 1> <variable name 2> ... <variable name N>
+            anova kruskal {list|series|tuple|vector} data=<variable name 1>,<variable name 2>, ... ,<variable name N>
+            anova kruskal {dataframe|df|frame|table} wide <variable name>
+            anova kruskal {dataframe|df|frame|table} wide data=<variable name>
 
         @return: String containing results of command execution
         """
@@ -245,17 +247,22 @@ class SiPy_Shell(object):
                     data_values = libsipy.data_wrangler.df_extract(df=self.data[kwargs["data"]], columns="all", rtype="list")
                 result = libsipy.base.anova1way(data_values)
                 retR = "F = %.3f; p-value = %s" % (result.statistic, result.pvalue)
-        # elif operand[0].lower() in ["kruskal"]:
-        #     if data_type in ["list", "series", "tuple", "vector"]:
-        #         # anova 1way {list|series|tuple|vector} <variable name 1> <variable name 2> ... <variable name N>
-        #         data_values = [self.data[operand[i]] for i in range(2, len(operand))]
-        #         result = libsipy.base.anovakruskal(data_values)
-        #         retR = "F = %.3f; p-value = %s" % (result.statistic, result.pvalue)
-        #     elif data_type in ["dataframe", "df", "frame", "table"] and operand[2].lower() == "wide":
-        #         # anova 1way {dataframe|df|frame|table} wide <variable name>
-        #         data_values = libsipy.data_wrangler.df_extract(df=self.data[operand[3]], columns="all", rtype="list")
-        #         result = libsipy.base.anovakruskal(data_values)
-        #         retR = "F = %.3f; p-value = %s" % (result.statistic, result.pvalue)
+        elif operand[0].lower() in ["kruskal"]:
+            if data_type in ["list", "series", "tuple", "vector"]:
+                if "data" not in kwargs:
+                    data_values = [self.data[operand[i]] for i in range(2, len(operand))]
+                else:
+                    data_list = kwargs["data"].split(self.environment["separator"])
+                    data_values = [self.data[x.strip()] for x in data_list]
+                result = libsipy.base.anovakruskal(data_values)
+                retR = "H = %.3f; p-value = %s" % (result.statistic, result.pvalue)
+            elif data_type in ["dataframe", "df", "frame", "table"] and operand[2].lower() == "wide":
+                if "data" not in kwargs:
+                    data_values = libsipy.data_wrangler.df_extract(df=self.data[operand[3]], columns="all", rtype="list")
+                else:
+                    data_values = libsipy.data_wrangler.df_extract(df=self.data[kwargs["data"]], columns="all", rtype="list")
+                result = libsipy.base.anovakruskal(data_values)
+                retR = "H = %.3f; p-value = %s" % (result.statistic, result.pvalue)
         elif operand[0].lower() in ["rm", "repeated-measure"]:
             if data_type in ["dataframe", "df", "frame", "table"] and operand[2].lower() == "wide":
                 if "data" not in kwargs:
@@ -280,7 +287,7 @@ class SiPy_Shell(object):
                     anova rm dataframe wide data=z
                     """
                     data_values = self.data[kwargs["data"]]
-                retR = libsipy.base.anovaRM_wide(data_values)
+                retR = libsipy.base.anovaRM_wide(data_values, subject=kwargs.get("subject"))
         else: 
             retR = "Unknown sub-operation: %s" % operand[0].lower()
         print(retR)
@@ -311,8 +318,10 @@ class SiPy_Shell(object):
             compute_effsize r {dataframe|df|frame|table} wide <variable name> <series name A> <series name B>
             compute_effsize r {dataframe|df|frame|table} wide data=<variable name>.<series name A>,<variable name>.<series name B>
             
-            ####not working compute_effsize pointbiserialr {list|series|tuple|vector} <variable name A> <variable name B>
-            compute_effsize pointbiserialr {dataframe|df|frame|table} wide <variable name> <series name A> <series name B>####
+            compute_effsize pointbiserialr {list|series|tuple|vector} <variable name A> <variable name B>
+            compute_effsize pointbiserialr {list|series|tuple|vector} data=<variable name A>,<variable name B>
+            compute_effsize pointbiserialr {dataframe|df|frame|table} wide <variable name> <series name A> <series name B>
+            compute_effsize pointbiserialr {dataframe|df|frame|table} wide data=<variable name>.<series name A>,<variable name>.<series name B>
             
             compute_effsize eta-square {list|series|tuple|vector} <variable name A> <variable name B>
             compute_effsize eta-square {list|series|tuple|vector} data=<variable name A>,<variable name B>
@@ -333,6 +342,12 @@ class SiPy_Shell(object):
             compute_effsize CLES {list|series|tuple|vector} data=<variable name A>,<variable name B>
             compute_effsize CLES {dataframe|df|frame|table} wide <variable name> <series name A> <series name B>
             compute_effsize CLES {dataframe|df|frame|table} wide data=<variable name>.<series name A>,<variable name>.<series name B>
+
+        Notes:
+            none returns no effect size. r is the independent-groups
+            correlation effect size, not Pearson correlation between paired
+            observations. AUC and CLES are empirical pairwise probabilities.
+            odds-ratio requires both samples to be binary and coded 0/1.
 
         @return: String containing results of command execution
         """
@@ -557,17 +572,27 @@ class SiPy_Shell(object):
                     data_valuesA = libsipy.data_wrangler.df_extract(df=self.data[dA[0]], columns=dA[1], rtype="list")
                     data_valuesB = libsipy.data_wrangler.df_extract(df=self.data[dB[0]], columns=dB[1], rtype="list")
                 retR = libsipy.base.compute_effsize_r(data_valuesA, data_valuesB)  
-        # elif operand[0].lower() in ["pointbiserialr"]:
-        #     if data_type in ["list", "series", "tuple", "vector"]:
-        #         # compute_effsize pointbiserialr {list|series|tuple|vector} <variable name A> <variable name B>
-        #         data_valuesA = self.data[operand[2]]
-        #         data_valuesB = self.data[operand[3]]
-        #         retR = libsipy.base.compute_effsize_pointbiserialr(data_valuesA, data_valuesB)
-        #     elif data_type in ["dataframe", "df", "frame", "table"] and operand[2].lower() == "wide":
-        #         # compute_effsize pointbiserialr {dataframe|df|frame|table} wide <variable name> <series name A> <series name B>
-        #         data_valuesA = libsipy.data_wrangler.df_extract(df=self.data[operand[3]], columns=operand[4], rtype="list")
-        #         data_valuesB = libsipy.data_wrangler.df_extract(df=self.data[operand[3]], columns=operand[5], rtype="list")
-        #         retR = libsipy.base.compute_effsize_pointbiserialr(data_valuesA, data_valuesB)              
+        elif operand[0].lower() in ["pointbiserialr"]:
+            if data_type in ["list", "series", "tuple", "vector"]:
+                if "data" not in kwargs:
+                    data_valuesA = self.data[operand[2]]
+                    data_valuesB = self.data[operand[3]]
+                else:
+                    datavar = [x.strip() for x in kwargs["data"].split(self.environment["separator"])]
+                    data_valuesA = self.data[datavar[0]]
+                    data_valuesB = self.data[datavar[1]]
+                retR = libsipy.base.compute_effsize_pointbiserialr(data_valuesA, data_valuesB)
+            elif data_type in ["dataframe", "df", "frame", "table"] and operand[2].lower() == "wide":
+                if "data" not in kwargs:
+                    data_valuesA = libsipy.data_wrangler.df_extract(df=self.data[operand[3]], columns=operand[4], rtype="list")
+                    data_valuesB = libsipy.data_wrangler.df_extract(df=self.data[operand[3]], columns=operand[5], rtype="list")
+                else:
+                    datavar = [x.strip() for x in kwargs["data"].split(self.environment["separator"])]
+                    dA = [x.strip() for x in datavar[0].split(".")]
+                    dB = [x.strip() for x in datavar[1].split(".")]
+                    data_valuesA = libsipy.data_wrangler.df_extract(df=self.data[dA[0]], columns=dA[1], rtype="list")
+                    data_valuesB = libsipy.data_wrangler.df_extract(df=self.data[dB[0]], columns=dB[1], rtype="list")
+                retR = libsipy.base.compute_effsize_pointbiserialr(data_valuesA, data_valuesB)
         elif operand[0].lower() in ["eta-square"]:
             if data_type in ["list", "series", "tuple", "vector"]:
                 if "data" not in kwargs:
@@ -822,8 +847,8 @@ class SiPy_Shell(object):
             correlate kendall {list|series|tuple|vector} <variable name A> <variable name B>
             correlate kendall {dataframe|df|frame|table} wide <variable name> <series name A> <series name B>
             
-            correlate distance {list|series|tuple|vector} <variable name A> <variable name B>
-            correlate distance {dataframe|df|frame|table} wide <variable name> <series name A> <series name B>
+            correlate distance {list|series|tuple|vector} <variable name A> <variable name B> [seed=<int>] [n_boot=<int>] [alternative=greater|less|two-sided]
+            correlate distance {dataframe|df|frame|table} wide <variable name> <series name A> <series name B> [seed=<int>] [n_boot=<int>] [alternative=greater|less|two-sided]
              
             ##### not working correlate cv1 {list|series|tuple|vector} <variable name A> <variable name B>
             correlate cv1 {dataframe|df|frame|table} wide <variable name> <series name A> <series name B>
@@ -1199,7 +1224,7 @@ class SiPy_Shell(object):
                     datavar = [x.strip() for x in kwargs["data"].split(self.environment["separator"])]
                     data_valuesA = self.data[datavar[0]]
                     data_valuesB = self.data[datavar[1]]
-                retR = libsipy.base.correlateDistance(data_valuesA, data_valuesB)
+                retR = libsipy.base.correlateDistance(data_valuesA, data_valuesB, alternative=kwargs.get("alternative", "greater").lower(), n_boot=int(kwargs.get("n_boot", 1000)), seed=int(kwargs.get("seed", 42)))
             elif data_type in ["dataframe", "df", "frame", "table"] and operand[2].lower() == "wide":
                 if "data" not in kwargs:
                     """
@@ -1228,7 +1253,7 @@ class SiPy_Shell(object):
                     dB = [x.strip() for x in datavar[1].split(".")]
                     data_valuesA = libsipy.data_wrangler.df_extract(df=self.data[dA[0]], columns=dA[1], rtype="list")
                     data_valuesB = libsipy.data_wrangler.df_extract(df=self.data[dB[0]], columns=dB[1], rtype="list")
-                retR = libsipy.base.correlateDistance(data_valuesA, data_valuesB)
+                retR = libsipy.base.correlateDistance(data_valuesA, data_valuesB, alternative=kwargs.get("alternative", "greater").lower(), n_boot=int(kwargs.get("n_boot", 1000)), seed=int(kwargs.get("seed", 42)))
         # elif operand[0].lower() in ["2cv"]:
         #     if data_type in ["list", "series", "tuple", "vector"]:
         #         # correlate skipped {list|series|tuple|vector} <variable name A> <variable name B>
@@ -1300,6 +1325,11 @@ class SiPy_Shell(object):
             describe {stdev|stdev.s|s|sd} data=<variable_name>
             describe se data=<variable_name>
             describe {var|var.s} data=<variable_name>
+
+        Notes:
+            Variance and standard deviation are sample statistics.
+            Skewness and Fisher excess kurtosis use biased population-moment
+            definitions, not adjusted sample definitions.
 
         @return: String containing results of command execution
         """
@@ -2043,21 +2073,8 @@ class SiPy_Shell(object):
             normality skewtest z
             normality skewtest data=z
             """
-            try:
-                result = libsipy.base.skewNormalityTest(data_values)
-            except ValueError:
-                # caters for data frame variable
-                data_values = libsipy.data_wrangler.df_extract(data_values, columns="all", rtype="list")
-                data_values = libsipy.data_wrangler.flatten(data_values)
-                result = libsipy.base.skewNormalityTest(data_values)
-            if type(result[0]) is numpy.ndarray:
-                retR = "Z-score, p-value \n"
-                temp = [[str(result[0][i]), str(result[1][i])]
-                        for i in range(len(result[0]))]
-                temp = [", ".join(x) for x in temp]
-                retR = retR + " \n".join(temp)
-            else:
-                retR = "Z-score = %f; p-value = %f" % (result[0], result[1])
+            result = libsipy.base.skewNormalityTest(data_values)
+            retR = "Z-score = %s; p-value = %s" % (str(result[0]), str(result[1]))
         else: 
             retR = "Unknown sub-operation: %s" % operand[0].lower()
         print(retR)
@@ -2530,8 +2547,14 @@ class SiPy_Shell(object):
                 # regress linear y=<dependent variable name> x=<independent variable name> intercept=<intercept flag>
                 y = self.data[kwargs["y"]]
                 X = self.data[kwargs["x"]]
-                if ("intercept" in kwargs):
-                    add_intercept = True
+                if "intercept" in kwargs:
+                    intercept_value = str(kwargs["intercept"]).strip().lower()
+                    if intercept_value in ["true", "t", "yes", "y", "1"]:
+                        add_intercept = True
+                    elif intercept_value in ["false", "f", "no", "n", "0"]:
+                        add_intercept = False
+                    else:
+                        raise ValueError("intercept must be true or false")
                 else:
                     add_intercept = False
             retR = libsipy.base.regressionLinear(X, y, add_intercept)
@@ -3985,10 +4008,10 @@ class SiPy_Shell(object):
             ttest paired {dataframe|df|frame|table} wide <variable name> <series name A> <series name B>
             ttest paired {dataframe|df|frame|table} wide data=<variable name>.<series name A>,<variable name>.<series name B>
 
-            ttest tost {list|series|tuple|vector} <variable name A> <variable name B>
-            ttest tost {list|series|tuple|vector} data=<variable name A>,<variable name B>
-            ttest tost {dataframe|df|frame|table} wide <variable name> <series name A> <series name B>
-            ttest tost {dataframe|df|frame|table} wide data=<variable name>.<series name A>,<variable name>.<series name B>
+            ttest tost {list|series|tuple|vector} <variable name A> <variable name B> bound=<equivalence margin> [paired=true|false] [correction=true|false]
+            ttest tost {list|series|tuple|vector} data=<variable name A>,<variable name B> bound=<equivalence margin> [paired=true|false] [correction=true|false]
+            ttest tost {dataframe|df|frame|table} wide <variable name> <series name A> <series name B> bound=<equivalence margin> [paired=true|false] [correction=true|false]
+            ttest tost {dataframe|df|frame|table} wide data=<variable name>.<series name A>,<variable name>.<series name B> bound=<equivalence margin> [paired=true|false] [correction=true|false]
 
             ttest wilcoxon {list|series|tuple|vector} <variable name A> <variable name B>
             ttest wilcoxon {list|series|tuple|vector} data=<variable name A>,<variable name B>
@@ -4273,7 +4296,7 @@ class SiPy_Shell(object):
             if data_type in ["list", "series", "tuple", "vector"]:
                 if "data" not in kwargs:
                     """
-                    ttest tost {list|series|tuple|vector} <variable name A> <variable name B>
+                    ttest tost {list|series|tuple|vector} <variable name A> <variable name B> bound=<equivalence margin> [paired=true|false] [correction=true|false]
 
                     Example:
                     let x be list 2,3,4,5,6,7,8,9
@@ -4284,7 +4307,7 @@ class SiPy_Shell(object):
                     data_valuesB = self.data[operand[3]]
                 else:
                     """
-                    ttest tost {list|series|tuple|vector} data=<variable name A>,<variable name B>
+                    ttest tost {list|series|tuple|vector} data=<variable name A>,<variable name B> bound=<equivalence margin> [paired=true|false] [correction=true|false]
 
                     Example:
                     let x be list 2,3,4,5,6,7,8,9
@@ -4294,11 +4317,11 @@ class SiPy_Shell(object):
                     datavar = [x.strip() for x in kwargs["data"].split(self.environment["separator"])]
                     data_valuesA = self.data[datavar[0]]
                     data_valuesB = self.data[datavar[1]]
-                retR = libsipy.base.TOST(data_valuesA, data_valuesB)
+                retR = libsipy.base.TOST(data_valuesA, data_valuesB, bound=(float(kwargs["bound"]) if "bound" in kwargs else None), paired=str(kwargs.get("paired", "false")).strip().lower() in ["true", "t", "yes", "y", "1"], correction=str(kwargs.get("correction", "false")).strip().lower() in ["true", "t", "yes", "y", "1"])
             elif data_type in ["dataframe", "df", "frame", "table"] and operand[2].lower() == "wide":
                 if "data" not in kwargs:
                     """
-                    ttest tost {dataframe|df|frame|table} wide <variable name> <series name A> <series name B>
+                    ttest tost {dataframe|df|frame|table} wide <variable name> <series name A> <series name B> bound=<equivalence margin> [paired=true|false] [correction=true|false]
 
                     Example:
                     let x be list 1,2,3,4,5
@@ -4310,7 +4333,7 @@ class SiPy_Shell(object):
                     data_valuesB = libsipy.data_wrangler.df_extract(df=self.data[operand[3]], columns=operand[5], rtype="list")
                 else:
                     """
-                    ttest tost {dataframe|df|frame|table} wide data=<variable name>.<series name A>,<variable name>.<series name B>
+                    ttest tost {dataframe|df|frame|table} wide data=<variable name>.<series name A>,<variable name>.<series name B> bound=<equivalence margin> [paired=true|false] [correction=true|false]
 
                     Example:
                     let x be list 1,2,3,4,5
@@ -4323,7 +4346,7 @@ class SiPy_Shell(object):
                     dB = [x.strip() for x in datavar[1].split(".")]
                     data_valuesA = libsipy.data_wrangler.df_extract(df=self.data[dA[0]], columns=dA[1], rtype="list")
                     data_valuesB = libsipy.data_wrangler.df_extract(df=self.data[dB[0]], columns=dB[1], rtype="list")
-                retR = libsipy.base.TOST(data_valuesA, data_valuesB)
+                retR = libsipy.base.TOST(data_valuesA, data_valuesB, bound=(float(kwargs["bound"]) if "bound" in kwargs else None), paired=str(kwargs.get("paired", "false")).strip().lower() in ["true", "t", "yes", "y", "1"], correction=str(kwargs.get("correction", "false")).strip().lower() in ["true", "t", "yes", "y", "1"])
         elif operand[0].lower() in ["wilcoxon"]:
             if data_type in ["list", "series", "tuple", "vector"]:
                 if "data" not in kwargs:
@@ -4399,10 +4422,10 @@ class SiPy_Shell(object):
             variance fligner {dataframe|df|frame|table} wide <variable name>
             variance fligner {dataframe|df|frame|table} wide data=<variable name>
 
-            variance levene {list|series|tuple|vector} <variable name 1> <variable name 2> ... <variable name N>
-            variance levene {list|series|tuple|vector} data=<variable name 1>;<variable name 2>; ... ;<variable name N>
-            variance levene {dataframe|df|frame|table} wide <variable name>
-            variance levene {dataframe|df|frame|table} wide data=<variable name>
+            variance levene {list|series|tuple|vector} <variable name 1> <variable name 2> ... <variable name N> [center=mean|median|trimmed]
+            variance levene {list|series|tuple|vector} data=<variable name 1>;<variable name 2>; ... ;<variable name N> [center=mean|median|trimmed]
+            variance levene {dataframe|df|frame|table} wide <variable name> [center=mean|median|trimmed]
+            variance levene {dataframe|df|frame|table} wide data=<variable name> [center=mean|median|trimmed]
 
         @return: String containing results of command execution
         """
@@ -4450,22 +4473,22 @@ class SiPy_Shell(object):
         elif operand[0].lower() in ["levene"]:
             if data_type in ["list", "series", "tuple", "vector"]:
                 if "data" not in kwargs:
-                    # variance levene {list|series|tuple|vector} <variable name 1> <variable name 2> ... <variable name N>
+                    # variance levene {list|series|tuple|vector} <variable name 1> <variable name 2> ... <variable name N> [center=mean|median|trimmed]
                     data_values = [self.data[operand[i]] for i in range(2, len(operand))]
                 else:
-                    # variance levene {list|series|tuple|vector} data=<variable name 1>;<variable name 2>; ... ;<variable name N>
+                    # variance levene {list|series|tuple|vector} data=<variable name 1>;<variable name 2>; ... ;<variable name N> [center=mean|median|trimmed]
                     varNs = [x.strip() for x in kwargs["data"].split(self.environment["separator"])]
                     data_values = [self.data[var] for var in varNs]
-                result = libsipy.base.LeveneTest(data_values)
+                result = libsipy.base.LeveneTest(data_values, center=kwargs.get("center", "mean").lower())
                 retR = "Statistic = %.3f; p-value = %s" % (result.statistic, result.pvalue)
             elif data_type in ["dataframe", "df", "frame", "table"] and operand[2].lower() == "wide":
                 if "data" not in kwargs:
-                    # variance levene {dataframe|df|frame|table} wide <variable name>
+                    # variance levene {dataframe|df|frame|table} wide <variable name> [center=mean|median|trimmed]
                     data_values = libsipy.data_wrangler.df_extract(self.data[operand[3]], columns="all", rtype="list")
                 else:
-                    # variance levene {dataframe|df|frame|table} wide data=<variable name>
+                    # variance levene {dataframe|df|frame|table} wide data=<variable name> [center=mean|median|trimmed]
                     data_values = libsipy.data_wrangler.df_extract(self.data[kwargs["data"]], columns="all", rtype="list")
-                result = libsipy.base.LeveneTest(data_values)
+                result = libsipy.base.LeveneTest(data_values, center=kwargs.get("center", "mean").lower())
                 retR = "Statistic = %.3f; p-value = %s" % (result.statistic, result.pvalue)
         else: 
             retR = "Unknown sub-operation: %s" % operand[0].lower()
